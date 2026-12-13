@@ -432,7 +432,7 @@ function draw(){let LIVE=null;if(REPLAY>=0){const{sn,over}=rpSnap();LIVE={an:G.a
  if(!LIVE){for(const a of G.an){const c=a.cond;if(a.lc!=null&&a.lc-c>=4&&!G.over)a.fl=3;a.lc=c;a.fl=(a.fl||0)-1}for(let i=0;i<2;i++){const c=hudA(i).cond;if(c<LASTC[i]-1)POP[i]=1;LASTC[i]=c;POP[i]*=.78;DISP[i]=c>=DISP[i]?c:DISP[i]+(c-DISP[i])*.07}}
  const cards=PH&&!PH.rp&&FR-PH.f0>=PH.lin;if(LIVE){NOFL=true;drawField(true);NOFL=false;Object.assign(G,LIVE)}else drawField(!cards);drawScale();
  HL.clearRect(0,0,LW,LH);drawHUD();
- if(FR<=(OPT.bh||HOLD)+8){const o=0,BH=OPT.bh||HOLD;HL.globalAlpha=FR<=BH?1:1-(FR-BH)/8;{HL.fillStyle='#070b0f';HL.fillRect(0,199-o,LW,46);HL.fillStyle=UI.gold;HL.fillRect(0,199-o,LW,1);HL.fillRect(0,244-o,LW,1);tx(OPT.hook||'WHO WINS?',135,204-o,PS(16),UI.gold,'center');tx(OPT.sub||'COMMENT YOUR PREDICTION',135,226-o,JR(20),UI.txt,'center')}HL.globalAlpha=1}
+ if(FR<=(OPT.bh||HOLD)+8&&!window.__shotMode){const o=0,BH=OPT.bh||HOLD;HL.globalAlpha=FR<=BH?1:1-(FR-BH)/8;{HL.fillStyle='#070b0f';HL.fillRect(0,199-o,LW,46);HL.fillStyle=UI.gold;HL.fillRect(0,199-o,LW,1);HL.fillRect(0,244-o,LW,1);tx(OPT.hook||'WHO WINS?',135,204-o,PS(16),UI.gold,'center');tx(OPT.sub||'COMMENT YOUR PREDICTION',135,226-o,JR(20),UI.txt,'center')}HL.globalAlpha=1}
  if(cards)drawCards(FR-PH.f0-PH.lin);
  pixelize(HL,LW,LH,false);X.imageSmoothingEnabled=false;X.drawImage(FLc,0,0,W,H);X.drawImage(HLc,Math.round(13.5*W/LW),Math.round(6.6*W/LW),Math.round(W*.9),Math.round(H*.9))} // HUD drawn at full resolution, shrunk 90% only on the final canvas so no pixel column is lost
 /* ============ video frames (30 fps; 2 ticks each, 0.5 in slow motion) ============ */
@@ -652,7 +652,8 @@ function afterHunt(G,won,esc){const a=G.an[CS.side],st0=stageOf(DN),first=!DN.da
 drawOwn(DN?portrait():null);
 
 const fd=document.getElementById('fd');
-const CODES={'25u80pwsur6':['amber'],'2agjxmv67pz':['amber','fossil']},UNTIL=Date.parse('2027-01-05T00:00:00Z');
+// each code has its own end date: AMBER-DAY1 for day-one followers, AMBER-BETA for beta testers who join later
+const CODES={'25u80pwsur6':{g:['amber'],until:'2027-01-05',last:'4 January 2027'},'1dfhmr53zsz':{g:['amber'],until:'2027-03-01',last:'28 February 2027'},'2agjxmv67pz':{g:['amber','fossil'],until:'2027-03-01',last:'28 February 2027'}};
 const NAMES={'':'NORMAL',amber:'AMBER (FOUNDERS)',fossil:'FOSSIL (BETA)'};
 let unl=[];try{unl=JSON.parse(localStorage.getItem('ma_unlock')||'[]')}catch(e){}
 function drawFd(){fd.innerHTML='';if(unl.length){const b=document.createElement('button');const cyc=['',...unl];let k=localStorage.getItem('ma_skin')||'';if(!cyc.includes(k))k='';
@@ -662,7 +663,7 @@ function drawFd(){fd.innerHTML='';if(unl.length){const b=document.createElement(
   inp.style.cssText='font:inherit;font-size:11px;width:150px;padding:9px;background:#0b1015;color:#f2e6c8;border:2px solid #c9a227;border-radius:8px;text-transform:uppercase';
   const ok=document.createElement('button');ok.textContent='UNLOCK';ok.style.cssText='width:100px;font-size:10px;padding:9px';const msg=document.createElement('p');
   ok.onclick=()=>{const v=inp.value.toUpperCase().replace(/[^A-Z0-9]/g,'');const h=((str,seed=54)=>{let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507);h1^=Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507);h2^=Math.imul(h1^(h1>>>13),3266489909);return(4294967296*(2097151&h2)+(h1>>>0)).toString(36)})('ma1:'+v);
-   const g=CODES[h];if(!g){msg.textContent='That code did not work. Check the spelling.';return}if(Date.now()>=UNTIL){msg.textContent='This code expired on 4 January 2027.';return}
+   const cd=CODES[h];if(!cd){msg.textContent='That code did not work. Check the spelling.';return}if(Date.now()>=Date.parse(cd.until+'T00:00:00Z')){msg.textContent='This code expired on '+cd.last+'.';return}const g=cd.g;
    for(const x of g)if(!unl.includes(x))unl.push(x);try{localStorage.setItem('ma_unlock',JSON.stringify(unl))}catch(e){}window.__setSkin(g[g.length-1]);drawFd();
    const m2=document.createElement('p');m2.textContent='UNLOCKED: '+g.map(x=>NAMES[x]).join(' + ')+'. Thanks for being here from day one.';fd.appendChild(m2)};
   w.append(inp,ok);fd.append(w,msg);inp.focus()};fd.appendChild(c)}
@@ -686,12 +687,13 @@ const VER='0.5.0-beta';
 const LS=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 function setConsent(yes){LSset('ma_consent',yes?'yes':'no');if(yes&&!LS('ma_iid'))LSset('ma_iid',(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12)));if(!yes)LSset('ma_iid',null)}
 function track(ev,props){let s={};try{s=JSON.parse(localStorage.getItem('ma_stats')||'{}')}catch(e){}s[ev]=(s[ev]||0)+1;if(props&&props.how){s.ends=s.ends||{};s.ends[props.how]=(s.ends[props.how]||0)+1}if(props&&props.rematch)s.rematch=(s.rematch||0)+1;try{localStorage.setItem('ma_stats',JSON.stringify(s))}catch(e){}
- if(TRACK_URL&&LS('ma_consent')==='yes'){const iid=LS('ma_iid');try{fetch(TRACK_URL,{method:'POST',keepalive:true,headers:{apikey:TRACK_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({ev,v:VER,props:Object.assign({},props||{},iid?{iid}:{})})}).catch(()=>{})}catch(e){}}}
+ if(TRACK_URL&&LS('ma_consent')==='yes'&&!window.__shotMode){const iid=LS('ma_iid');try{fetch(TRACK_URL,{method:'POST',keepalive:true,headers:{apikey:TRACK_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({ev,v:VER,props:Object.assign({},props||{},iid?{iid}:{})})}).catch(()=>{})}catch(e){}}}
 // ask once: shown on first launch, changeable from the menu (STATS ON/OFF)
 function askConsent(){if(LS('ma_consent'))return;const ov=document.createElement('div');ov.id='consent';ov.style.cssText='position:fixed;inset:0;z-index:70;background:rgba(7,10,13,.92);display:flex;align-items:center;justify-content:center;padding:18px';ov.style.fontFamily=getComputedStyle(menu).fontFamily;
  const bx=document.createElement('div');bx.style.cssText='max-width:340px;background:#11181f;border:3px solid #c9a227;border-radius:12px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center';
  bx.innerHTML='<p style="color:#e8c440;font-size:11px;margin:0;line-height:1.6">HELP BALANCE THE GAME</p><p style="font-size:8px;line-height:1.8;margin:0;color:#d8cfb4">Send anonymous stats? Who won, how fights end, which dinosaur. No names, no account. Your phone gets one random number so we can see if players come back.</p><a href="privacy.html" target="_blank" style="font-size:7px;color:#bfb49a">WHAT\'S SENT?</a>';
- const row=document.createElement('div');row.style.cssText='display:flex;gap:10px';for(const[t,y]of[['YES',1],['NO',0]]){const b=document.createElement('button');b.textContent=t;b.style.cssText='width:100px;padding:10px;font-size:11px'+(y?';background:#5a4a10;border-color:#e8c440':'');b.onclick=()=>{setConsent(!!y);ov.remove();drawFoot()};row.appendChild(b)}
+ const row=document.createElement('div');row.style.cssText='display:flex;gap:10px';for(const[t,y]of[['YES',1],['NO',0]]){const b=document.createElement('button');b.textContent=t;b.style.cssText='font-family:inherit;width:100px;padding:10px;font-size:11px;background:#11181f;color:#f2e6c8;border:3px solid #c9a227;border-radius:10px'; // same style for YES and NO (no nudge)
+ b.onclick=()=>{setConsent(!!y);ov.remove();drawFoot()};row.appendChild(b)}
  bx.appendChild(row);ov.appendChild(bx);document.body.appendChild(ov)}
 const FOOT=document.createElement('div');FOOT.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;margin:10px 0 18px;font-size:7px';
 function drawFoot(){FOOT.innerHTML='';const c=LS('ma_consent')==='yes';const st=document.createElement('button');st.textContent='STATS: '+(c?'ON':'OFF');st.style.cssText='width:auto;padding:6px 8px;font-size:7px;border-width:2px';st.onclick=()=>{setConsent(!c);drawFoot()};
@@ -699,7 +701,9 @@ function drawFoot(){FOOT.innerHTML='';const c=LS('ma_consent')==='yes';const st=
  FOOT.append(st,a('PRIVACY','privacy.html'),a('FEEDBACK (INSTAGRAM DM)','https://ig.me/m/jurassic.arena'));const v=document.createElement('span');v.style.color='#6b6a5a';const iid=LS('ma_iid');v.textContent='v'+VER+(c&&iid?' · STATS CODE '+iid.slice(0,8).toUpperCase():'');FOOT.appendChild(v)}
 menu.appendChild(FOOT);drawFoot();
 {const h=menu.querySelector('h1');if(h){const t=document.createElement('span');t.textContent='BETA';t.style.cssText='font-size:8px;color:#0b1015;background:#e8c440;border-radius:4px;padding:3px 5px;margin-left:6px;vertical-align:middle';h.appendChild(t)}}
-setTimeout(askConsent,200);
+// ?shot=N: store/press screenshots. Starts free fight N (0-5) straight away: no menu, no consent prompt, no FIGHT banner, nothing sent.
+const SHOT=(location.search.match(/[?&]shot=(\d)/)||[])[1];window.__shotMode=SHOT!=null;
+if(SHOT!=null){setTimeout(()=>start(Math.min(+SHOT,F.length-1)),50)}else setTimeout(askConsent,200);
 window.__stats=()=>{try{return JSON.parse(localStorage.getItem('ma_stats')||'{}')}catch(e){return{}}};
 // share this fight: record the canvas during the fight, offer the clip when it ends
 const shr=document.getElementById('shr');let REC=null,CH=[],CLIP=null;
