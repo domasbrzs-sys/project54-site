@@ -623,7 +623,7 @@ function stageMoment(a,b){const k=DN.key,e=EGG[k],Lmax=150,La=Math.max(26,Lmax*G
    g.fillStyle='#f2e6c8';g.font='8px "Press Start 2P"';g.textAlign='center';if(t>.3&&t<2.0)g.fillText((DN.name||('YOUR '+e.name))+' IS GROWING...',MW/2,MH-22);
    if(t>=2.0){g.fillStyle='#e8c440';g.font='12px "Press Start 2P"';g.fillText(STAGES[b]+'!',MW/2,40)}},
   card(c,close){c.innerHTML='';const p=(h,css)=>{const x=document.createElement('p');x.style.cssText='margin:0;'+(css||'');x.innerHTML=h;c.appendChild(x);return x};
-   p((DN.name?DN.name+' IS ':'YOUR '+e.name+' IS ')+'NOW A '+STAGES[b],'color:#e8c440;font-size:11px;line-height:1.6');
+   p((DN.name?DN.name+' IS ':'YOUR '+e.name+' IS ')+(b===3?'NOW AN ':'NOW A ')+STAGES[b],'color:#e8c440;font-size:11px;line-height:1.6');
    p('ABOUT '+GLEN[k][a]+' M &rarr; '+GLEN[k][b]+' M LONG','font-size:9px');p(GROW[k][b],'font-size:8px;line-height:1.7;color:#bfb49a');c.appendChild(growthPath(b));
    p(b<3?'NEXT: '+STAGES[b+1]+' IN '+(STEND[b]+1-DN.days.length)+' HUNT DAYS':'FULLY GROWN. Its scars tell the story now.','font-size:8px;color:#bfb49a');
    const bt=document.createElement('button');bt.textContent='CONTINUE';bt.style.cssText='font-family:inherit;font-size:11px;width:220px;padding:11px;background:#5a4a10;color:#f2e6c8;border:3px solid #e8c440;border-radius:10px';bt.onclick=close;c.appendChild(bt)}})}
