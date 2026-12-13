@@ -515,9 +515,9 @@ function drawSv(){SV.innerHTML='';const b=document.createElement('button');b.tex
   const row=document.createElement('div');row.style.cssText='display:flex;gap:6px';row.append(cp,ld);SV.append(p,t,row);t.focus();t.select()};SV.appendChild(b)}
 drawSv();
 // anonymous fight counting: no names, no IDs, no cookies. Counts stay on the phone until TRACK_URL is set to a free endpoint.
-const TRACK_URL='';
+const TRACK_URL='https://zlftmhkbaqpatrqkjrck.supabase.co/rest/v1/fight_events',TRACK_KEY='sb_publishable_GJstrVVR0S4orVMb7qZbvw_ozXxX-Mn'; // Supabase project mesozoic-arena: insert-only, nobody can read rows with this key
 function track(ev,props){let s={};try{s=JSON.parse(localStorage.getItem('ma_stats')||'{}')}catch(e){}s[ev]=(s[ev]||0)+1;if(props&&props.how){s.ends=s.ends||{};s.ends[props.how]=(s.ends[props.how]||0)+1}if(props&&props.rematch)s.rematch=(s.rematch||0)+1;try{localStorage.setItem('ma_stats',JSON.stringify(s))}catch(e){}
- if(TRACK_URL&&navigator.sendBeacon){try{navigator.sendBeacon(TRACK_URL,JSON.stringify(Object.assign({ev,v:'0.4.9'},props||{})))}catch(e){}}}
+ if(TRACK_URL){try{fetch(TRACK_URL,{method:'POST',keepalive:true,headers:{apikey:TRACK_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({ev,v:'0.4.9',props:props||{}})}).catch(()=>{})}catch(e){}}}
 window.__stats=()=>{try{return JSON.parse(localStorage.getItem('ma_stats')||'{}')}catch(e){return{}}};
 // share this fight: record the canvas during the fight, offer the clip when it ends
 const shr=document.getElementById('shr');let REC=null,CH=[],CLIP=null;
