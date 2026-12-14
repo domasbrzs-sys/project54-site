@@ -11,7 +11,7 @@ const GRAD = (() => { const d = new Uint8Array([80, 80, 80, 255, 160, 160, 160, 
   const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t })();
 const M = (c, o) => new THREE.MeshToonMaterial(Object.assign({ color: c, gradientMap: GRAD }, o || {}));
 let R = null;
-function renderer() { if (!R) { R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(SW, SH, false) } return R }
+function renderer(w = SW, h = SH) { if (!R) { R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1) } const v = R.getSize(new THREE.Vector2()); if (v.x !== w || v.y !== h) R.setSize(w, h, false); return R }
 const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const blob = (c, s, seg = [8, 6]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg[0], seg[1]), M(c)); m.scale.set(...s); return m };
 const ss = x => x * x * (3 - 2 * x), cl = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -66,13 +66,13 @@ export function sanctuaryScene(o) {
   { const n = new THREE.Mesh(new THREE.TorusGeometry(P * .09, P * .03, 6, 18), M(0x6a4a2a)); n.rotation.x = -Math.PI / 2; n.scale.set(1, 1, .5); n.position.set(NEST[0], P * .01, NEST[1]); env.add(n);
     for (let i = 0; i < 3; i++) { const sh = blob(0xe8e0c8, [P * .02, P * .012, P * .025], [6, 4]); sh.position.set(NEST[0] + (i - 1) * P * .05, P * .01, NEST[1] + (i % 2) * P * .03); env.add(sh) } }
   // trees: conifers and cycads, a few rocks and a log; the trees sway
-  const sway = [];
+  const sway = [], TREES = [];
   function conifer(x, z, s) { const g = new THREE.Group(); g.position.set(x, 0, z); const tr = new THREE.Mesh(new THREE.CylinderGeometry(.25 * s, .35 * s, 2.4 * s, 5), M(0x6a4a2a)); tr.position.y = 1.2 * s; g.add(tr);
     const top = new THREE.Group(); top.position.y = 2 * s; g.add(top); for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry((1.9 - k * .5) * s, 2.2 * s, 6), M([0x2f5a26, 0x3f6a2e, 0x4f7d36][k])); c.position.y = (.6 + k * 1.1) * s; top.add(c) }
-    occ.add(g); sway.push({ o: top, p: R0() * 7, a: .03 }) }
+    occ.add(g); TREES.push([g, s]); sway.push({ o: top, p: R0() * 7, a: .03 }) }
   function cycad(x, z, s) { const g = new THREE.Group(); g.position.set(x, 0, z); const tr = new THREE.Mesh(new THREE.CylinderGeometry(.3 * s, .4 * s, 1.1 * s, 6), M(0x7a5a34)); tr.position.y = .55 * s; g.add(tr);
     const cr = new THREE.Group(); cr.position.y = 1.1 * s; g.add(cr); for (let k = 0; k < 9; k++) { const f = new THREE.Group(); f.rotation.y = k / 9 * Math.PI * 2; f.rotation.z = .5;
-      const lf = blob(k % 2 ? 0x5d8c38 : 0x4a7a2e, [.9 * s, .05 * s, .18 * s], [6, 3]); lf.position.x = .8 * s; f.add(lf); cr.add(f) } occ.add(g); sway.push({ o: cr, p: R0() * 7, a: .06 }) }
+      const lf = blob(k % 2 ? 0x5d8c38 : 0x4a7a2e, [.9 * s, .05 * s, .18 * s], [6, 3]); lf.position.x = .8 * s; f.add(lf); cr.add(f) } occ.add(g); TREES.push([g, s]); sway.push({ o: cr, p: R0() * 7, a: .06 }) }
   for (let i = 0; i < 16; i++) { const a = R0() * 7, r = P * (1.25 + R0() * 1.6), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > P * 1.2 && Math.abs(x) < P * .6) continue; (i % 3 ? conifer : cycad)(x, z, P / 7 * (.8 + R0() * .6)) }
   cycad(-P * .7, P * .45, P / 9); cycad(P * .15, -P * .7, P / 10);
   for (let i = 0; i < 10; i++) { const a = R0() * 7, r = P * (1.05 + R0() * .8), s = P * (.02 + R0() * .05), rk = blob([0xb8b29e, 0x8a8470][i % 2], [s * 1.4, s * .8, s], [6, 4]); rk.position.set(Math.cos(a) * r, s * .3, Math.sin(a) * r); env.add(rk) }
@@ -89,6 +89,10 @@ export function sanctuaryScene(o) {
   const me = { x: -P * .1, z: P * .1, h: 0, v: 0, wk: 0, s: SK.night ? 'sleep' : 'look', T: 2, tx: 0, tz: 0, k: 0, call: -9, head: 0 };
   if (SK.night) { me.x = NEST[0] + P * .12; me.z = NEST[1] + P * .1 } me.h = face(1, .4);
   const events = []; let say = '';
+  // scripted visits: leaving the plot for the daily hunt, or coming back from it
+  if (o.script === 'leave') { me.x = P * .1; me.z = -P * .15; me.h = face(0, 1); me.s = 'look'; me.wp = [[0, P * .8], [0, P * 2.2]] }
+  if (o.script === 'return') { me.x = 0; me.z = P * 1.9; me.h = face(0, -1); me.s = 'look'; me.wp = [[0, P * .4]] }
+  if (o.script) me.T = .3;
   // neighbours: two reel fighters wander outside the fence, at their real size
   const nbs = (NB[key] || ['spino', 'allo']).map((k, i) => { const m = theropod(k); m.scale.setScalar(1); scene.add(m); const a = i ? -.9 : Math.PI + .9, r = P + SPEC[k].len * .3 + 1;
     return { k, m, x: Math.cos(a) * r, z: Math.sin(a) * r * .9, h: 0, a, r, wk: 0, T: 4 + i * 3, s: SK.night ? 'sleep' : 'walk', dir: i ? 1 : -1 } });
@@ -102,6 +106,8 @@ export function sanctuaryScene(o) {
   const inPlot = (x, z) => Math.hypot(x, z) < P * .86 && Math.hypot(x - POND[0], z - POND[1]) > PR * 1.25;
   function pick() { for (let n = 0; n < 20; n++) { const a = R0() * 7, r = Math.sqrt(R0()) * P * .8, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPlot(x, z)) return [x, z] } return [0, 0] }
   function next() { const r = R0(); me.k = 0;
+    if (me.wp) { if (me.wp.length) { me.s = 'walk'; me.goal = 'script'; [me.tx, me.tz] = me.wp.shift(); return } me.wp = null;
+      if (o.end === 'roar') { me.s = 'call'; me.call = last; events.push('roar'); return } me.s = 'rest'; me.T = 99; return }
     if (me.s === 'walk') { me.s = me.goal || 'look'; me.goal = null; me.T = me.s === 'graze' ? 4 + R0() * 4 : me.s === 'drink' ? 4 + R0() * 3 : me.s === 'rest' ? 9 + R0() * 8 : me.s === 'watch' ? 3 + R0() * 2 : 2 + R0() * 2;
       if (me.s === 'drink') rips.forEach((q, i) => q.t0 = -9) ; return }
     me.s = 'walk'; if (r < .32) { me.goal = 'graze';[me.tx, me.tz] = pick() } else if (r < .52) { me.goal = 'drink'; const a = face(me.x - POND[0], me.z - POND[1]); me.tx = POND[0] + Math.cos(-a) * PR * 1.3; me.tz = POND[1] - Math.sin(-a) * PR * 1.3 }
@@ -117,7 +123,7 @@ export function sanctuaryScene(o) {
     // your dinosaur's day
     if (me.s === 'call') { const u = t - me.call; me.h = turn(me.h, face(camP.x - me.x, camP.z - me.z), .15); if (u < .5) pose(dino, t, 'idle'); else if (u < 1.7) pose(dino, t, 'wind', Math.min(1, (u - .5) * 2.2), 0); else { pose(dino, t, 'idle'); if (u > 2.4) { me.s = SK.night ? 'sleep' : 'look'; me.T = 1.5; me.k = 0 } } }
     else if (me.s === 'walk') { const dx = me.tx - me.x, dz = me.tz - me.z, d = Math.hypot(dx, dz), sp = Math.max(.6, L * .18);
-      me.h = turn(me.h, face(dx, dz), .08); me.v = Math.min(sp, d * 1.5); me.x += Math.cos(me.h) * me.v * dt; me.z -= Math.sin(me.h) * me.v * dt; me.wk += me.v * dt / ds;
+      me.h = turn(me.h, face(dx, dz), .08); me.v = Math.min(me.goal === 'script' ? Math.max(sp, P * .45) : sp, d * 1.5); me.x += Math.cos(me.h) * me.v * dt; me.z -= Math.sin(me.h) * me.v * dt; me.wk += me.v * dt / ds;
       pose(dino, t, 'walk', 0, me.v / ds, me.wk); if (d < Math.max(.3, L * .08)) next() }
     else { me.T -= dt; me.k = Math.min(1, me.k + dt * 1.2); pose(dino, t, 'idle', 0, 0);
       if (me.s === 'graze') headDown(dino, ss(me.k) * (.75 + .25 * Math.sin(t * 2.3)));
@@ -143,9 +149,11 @@ export function sanctuaryScene(o) {
     pteros.forEach(q => { const a = q.a + t * q.s, x = Math.cos(a) * q.r + me.x * .3, z = Math.sin(a) * q.r * .7 + me.z * .3; q.g.position.set(x, q.h + Math.sin(t + q.a) * P * .05, z); q.g.rotation.y = face(-Math.sin(a), -Math.cos(a) * .7); const f = Math.sin(t * 7 + q.a) * .6; q.w1.rotation.x = f; q.w2.rotation.x = -f });
     // camera: drift around your animal, keep it framed, slowly
     // close on your animal most of the time; every ~40 s pull back to show the plot, the neighbours and the coast
-    const cyc = t % 40, wide = t - me.call < 6 ? 0 : cyc > 28 ? ss(cl((cyc - 28) / 3, 0, 1)) * ss(cl((40 - cyc) / 3, 0, 1)) : 0; WIDE = wide;
-    const ca = .5 + Math.sin(t * .05) * .5, D = (L * 1.7 + 1.6) * (1 - wide) + P * 3.3 * wide, want = new THREE.Vector3(me.x * (1 - wide) + Math.sin(ca) * D, (L * .8 + 1.1) * (1 - wide) + P * 1.9 * wide, me.z * (1 - wide) + Math.cos(ca) * D);
-    camP.lerp(want, Math.min(1, dt * .8)); camL.lerp(new THREE.Vector3(me.x * (1 - wide), L * .18, me.z * (1 - wide) - P * .6 * wide), Math.min(1, dt * 1.5)); cam.position.copy(camP); cam.lookAt(camL); scene.fog.near = D * 1.3; scene.fog.far = D * 4.5;
+    const cyc = t % 40, wide = o.script || t - me.call < 6 ? 0 : cyc > 28 ? ss(cl((cyc - 28) / 3, 0, 1)) * ss(cl((40 - cyc) / 3, 0, 1)) : 0; WIDE = wide;
+    const ca = o.script ? 1.25 : .5 + Math.sin(t * .05) * .5, D = (o.script ? L * 2.7 + 2 : L * 1.7 + 1.6) * (1 - wide) + P * 3.3 * wide, want = new THREE.Vector3(me.x * (1 - wide) + Math.sin(ca) * D, (L * .8 + 1.1) * (1 - wide) + P * 1.9 * wide, me.z * (1 - wide) + Math.cos(ca) * D);
+    camP.lerp(want, Math.min(1, dt * (o.script ? 3 : .8))); camL.lerp(new THREE.Vector3(me.x * (1 - wide), L * .18, me.z * (1 - wide) - P * .6 * wide), Math.min(1, dt * (o.script ? 4 : 1.5))); cam.position.copy(camP); cam.lookAt(camL); scene.fog.near = D * 1.3; scene.fog.far = D * 4.5;
+    TREES.forEach(([g, s]) => { const dx = g.position.x - camP.x, dz = g.position.z - camP.z, d = Math.hypot(dx, dz), tx = camL.x - camP.x, tz = camL.z - camP.z, tl = Math.hypot(tx, tz) || 1, along = (dx * tx + dz * tz) / tl, side = Math.abs(dx * tz - dz * tx) / tl;
+      g.visible = !(d < s * 3.2 || (along > 0 && along < tl && side < s * 2.2)) });  // never let a tree block the view
     say = { walk: me.goal === 'drink' ? 'IS HEADING TO THE POND' : me.goal === 'rest' ? 'IS GOING BACK TO ITS NEST' : me.goal === 'watch' ? 'HAS NOTICED THE ' + RES[nbs[0].k][0] : 'IS WANDERING ITS PLOT',
       graze: 'IS SNIFFING THROUGH THE FERNS', drink: 'IS DRINKING AT THE POND', rest: 'IS RESTING BY THE NEST', sleep: 'IS ASLEEP. NIGHT ON PANGAEA', watch: 'IS WATCHING THE ' + RES[nbs[0].k][0],
       look: 'IS LOOKING AROUND', call: 'CALLS BACK TO YOU' }[me.s] || '';
@@ -163,9 +171,69 @@ export function sanctuaryScene(o) {
   return {
     frame,
     tap() { if (me.s === 'call') return false; const wasAsleep = me.s === 'sleep'; me.s = 'call'; me.call = t0(); events.push(wasAsleep ? 'wake' : 'roar'); return true },
-    status: () => (name || 'YOUR DINOSAUR') + ' ' + say,
+    status: () => o.say ? o.say(me.s) : (name || 'YOUR DINOSAUR') + ' ' + say,
     labels: () => nbs.map(n => { const p = proj(n.x, SPEC[n.k].hip * 1.9, n.z); return p && { x: p[0], y: p[1], t: RES[n.k][0], ep: RES[n.k][1] } }).filter(Boolean),
     events, night: SK.night, wide: () => WIDE,
   };
   function t0() { return last }
+}
+
+// ---------- the Pangaea map for the menu: the whole island from above, every reel fighter at home, your plot marked ----------
+export const MW = 240, MH = 200;
+const HOME = [ // key, x, z, name, episode, requested by (from the reels)
+  ['trex', -30, 14, 'T. REX', 'EP 01', ''], ['trike', -8, 16, 'TRICERATOPS', 'EP 01', ''], ['allo', -32, -6, 'ALLOSAURUS', 'EP 02', '@nechmebytsvabe'], ['anky', -10, -6, 'ANKYLOSAURUS', 'EP 02', '@nechmebytsvabe'],
+  ['spino', -28, -32, 'SPINOSAURUS', 'EP 04', '@mohamad_rizki01'], ['cerato', -6, -30, 'CERATOSAURUS', 'EP 04', '@mohamad_rizki01'], ['giga', 16, -20, 'GIGANOTOSAURUS', 'EP 05', '@gomezmiltonn'],
+  ['carcharo', 30, -6, 'CARCHARODONTOSAURUS', 'EP 05', '@gomezmiltonn'], ['deinosuchus', -16, 37, 'DEINOSUCHUS', 'EP 06', '@cody_homerunner'], ['sucho', 8, 31, 'SUCHOMIMUS', 'EP 08', '@faxhecux750x'],
+  ['stego', 24, 14, 'STEGOSAURUS', 'EP 09', '@joaquinfernandez6311']];
+export function mapScene(o) {
+  const { key, st, name } = o, PPM = 1.95, EL = 55 * Math.PI / 180, R0 = rng(5);
+  const scene = new THREE.Scene(), env = new THREE.Group(), occ = new THREE.Group(); scene.add(env, occ); scene.background = new THREE.Color(0x24607c);
+  scene.add(new THREE.AmbientLight(0xffffff, .65)); const sun = new THREE.DirectionalLight(0xfff4d8, 1.5); sun.position.set(-40, 100, -30); scene.add(sun);
+  const cam = new THREE.OrthographicCamera(-MW / 2 / PPM, MW / 2 / PPM, MH / 2 / PPM, -MH / 2 / PPM, .1, 600); cam.position.set(0, Math.sin(EL) * 250, Math.cos(EL) * 250); cam.lookAt(0, 0, 0);
+  function blobShape(rx, rz, seed, n = 40, amp = .12) { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = 1 + amp * Math.sin(a * 3 + seed) + amp * .6 * Math.sin(a * 5 + seed * 2); const x = Math.cos(a) * rx * r, z = Math.sin(a) * rz * r; i ? sh.lineTo(x, z) : sh.moveTo(x, z) } return sh }
+  function slab(shape, y, c, h = .6, x = 0, z = 0) { const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(x, y + h, z); const m = new THREE.Mesh(g, M(c)); env.add(m); return m }
+  const seaM = M(0x2c6e8c), sea = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), seaM); sea.rotation.x = -Math.PI / 2; sea.position.y = -.6; env.add(sea);
+  const surf = slab(blobShape(53, 61, 1), -.62, 0x4a90b0, .05);
+  slab(blobShape(50, 58, 1), -.6, 0xe2cf8e, .6); slab(blobShape(46, 53, 1), -.4, 0x7fa24a, .5);
+  const patch = (x, z, rx, rz, seed, c, y = .1) => slab(blobShape(rx, rz, seed, 32, .15), y, c, .05, x, z);
+  patch(-14, 4, 18, 14, 2, 0xb3a466); patch(22, -2, 16, 22, 4, 0xa85a38); patch(-20, -30, 19, 14, 1, 0xd9c486, .08); const lake = patch(-20, -30, 15, 10, 1, 0x3d8fb0);
+  patch(4, 36, 34, 10, 3, 0xd9c486, .08); const river = patch(4, 36, 30, 6, 3, 0x3d8fb0);
+  const sway = [];
+  function tree(x, z, s) { const g = new THREE.Group(); g.position.set(x, 0, z); const t = new THREE.Mesh(new THREE.CylinderGeometry(.35 * s, .45 * s, 3 * s, 5), M(0x6a4a2a)); t.position.y = 1.5 * s; g.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(2.2 * s, 5 * s, 6), M(0x3f6a2e)); c.position.y = 5 * s; g.add(c); occ.add(g); sway.push({ o: c, p: R0() * 7 }) }
+  [[-40, -10], [-38, 8], [-30, 24], [38, -30], [40, 2], [30, 30], [-4, -44], [8, -46], [-44, -22], [14, -32], [-2, -14], [4, 8], [-22, 28], [36, -18]].forEach(([x, z]) => tree(x, z, .8 + R0() * .5));
+  // your plot: a fenced square near the east coast with a gold flag
+  const PL = [34, 34]; { const p = new THREE.Mesh(new THREE.BoxGeometry(10, .15, 8), M(0x9a8a4a)); p.position.set(PL[0], .2, PL[1]); env.add(p);
+    for (let i = 0; i <= 5; i++) for (const [dx, dz] of [[i * 2 - 5, -4], [i * 2 - 5, 4]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.45, 1.4, .45), M(0xd8c8a0)); f.position.set(PL[0] + dx, .9, PL[1] + dz); occ.add(f) } }
+  const flag = new THREE.Group(); flag.position.set(PL[0] - 4, 0, PL[1] - 4); occ.add(flag); { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, 9, 5), M(0xd8c8a0)); pole.position.y = 4.5; flag.add(pole) }
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, .2), M(0xf2b62a)); cloth.position.set(2, 7.6, 0); flag.add(cloth);
+  // residents: wander around home in slow loops
+  const res = HOME.filter(h => SPEC[h[0]]).map((h, i) => { const m = theropod(h[0]); m.scale.setScalar(1.25); scene.add(m); return { h, m, a: R0() * 7, r: 3 + R0() * 4, sp: .05 + R0() * .05, dir: i % 2 ? 1 : -1, wk: 0, x: h[1], z: h[2], hd: 0, rest: 0 } });
+  const mine = key ? theropod(key) : new THREE.Group(); if (key) { grow(mine, key, st); mine.scale.setScalar(Math.max(1.25, 4 / SPEC[key].len) * [.5, .65, .82, 1][st]) } scene.add(mine);
+  const me = { a: 0, x: PL[0], z: PL[1], wk: 0 };
+  const dinos = [...res.map(r => r.m), mine], out = document.createElement('canvas'); out.width = MW; out.height = MH;
+  const tmp = document.createElement('canvas'); tmp.width = MW; tmp.height = MH; const tx = tmp.getContext('2d', { willReadFrequently: true });
+  let last = 0;
+  function frame(t) { const dt = Math.min(.1, Math.max(0, t - last)); last = t;
+    res.forEach(r => { if (r.rest > 0) { r.rest -= dt; pose(r.m, t + r.a, 'idle'); } else { r.a += r.dir * r.sp * dt * 6; const nx = r.h[1] + Math.cos(r.a) * r.r, nz = r.h[2] + Math.sin(r.a) * r.r * .8, d = Math.hypot(nx - r.x, nz - r.z);
+      r.hd = face(nx - r.x, nz - r.z); r.x = nx; r.z = nz; r.wk += d / 1.25; pose(r.m, t + r.a, 'walk', 0, 2, r.wk); if (R0() < dt * .08) r.rest = 2 + R0() * 4 }
+      r.m.position.set(r.x, .15, r.z); r.m.rotation.y = r.hd });
+    me.a += dt * .5; const mx = PL[0] + Math.cos(me.a) * 2.2, mz = PL[1] + Math.sin(me.a) * 1.6; mine.rotation.y = face(mx - me.x, mz - me.z); me.wk += Math.hypot(mx - me.x, mz - me.z) / mine.scale.x; me.x = mx; me.z = mz;
+    if (key) pose(mine, t, 'walk', 0, 1.2, me.wk); mine.position.set(me.x, .3, me.z);
+    sway.forEach(s => { s.o.rotation.z = Math.sin(t * .8 + s.p) * .04 }); cloth.rotation.y = Math.sin(t * 2.4) * .25; cloth.scale.x = .85 + .15 * Math.sin(t * 3.1);
+    seaM.color.setHex(0x2c6e8c).lerp(new THREE.Color(0x3a84a4), (Math.sin(t * .6) * .5 + .5) * .35); surf.scale.setScalar(1 + Math.sin(t * .9) * .012);
+    lake.material.color.setHex(0x3d8fb0).lerp(new THREE.Color(0x5aa8c8), (Math.sin(t * 1.1) * .5 + .5) * .3); river.material.color.copy(lake.material.color);
+    const r = renderer(MW, MH), g = out.getContext('2d');
+    dinos.forEach(d => d.visible = false); r.setClearColor(0x24607c, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
+    env.visible = false; occ.traverse(q => { if (q.material) q.material.colorWrite = false }); dinos.forEach(d => d.visible = true); const bg = scene.background; scene.background = null; r.setClearColor(0, 0); r.render(scene, cam); scene.background = bg;
+    tx.clearRect(0, 0, MW, MH); tx.drawImage(r.domElement, 0, 0); const im = tx.getImageData(0, 0, MW, MH), d = im.data, m = new Uint8Array(MW * MH);
+    for (let i = 0; i < MW * MH; i++) m[i] = d[i * 4 + 3] > 90 ? 1 : 0;
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = y * MW + x, q = i * 4; if (m[i]) d[q + 3] = 255; else if ((x > 0 && m[i - 1]) || (x < MW - 1 && m[i + 1]) || (y > 0 && m[i - MW]) || (y < MH - 1 && m[i + MW])) { d[q] = 14; d[q + 1] = 16; d[q + 2] = 10; d[q + 3] = 255 } else d[q + 3] = 0 }
+    tx.putImageData(im, 0, 0); g.drawImage(tmp, 0, 0); env.visible = true; occ.traverse(q => { if (q.material) q.material.colorWrite = true });
+    return out }
+  const proj = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * MW, (1 - v.y) / 2 * MH] };
+  return { frame, count: res.length,
+    mine: () => { const p = proj(me.x, 4, me.z); return { x: p[0], y: p[1], t: name } },
+    spot: i => { const r = res[i % res.length], p = proj(r.x, SPEC[r.h[0]].hip * 1.6 + 1, r.z); return { x: p[0], y: p[1], t: r.h[3], ep: r.h[4], by: r.h[5] } },
+    plotAt: (x, y) => { const p = proj(PL[0], 0, PL[1]); return Math.hypot(x - p[0], y - p[1]) < 26 } };
 }
