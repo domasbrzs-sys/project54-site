@@ -1,0 +1,171 @@
+// Mesozoic Arena v0.5: your dinosaur's plot on PANGAEA, the island where every fighter from the reels lives.
+// A small living 3D scene with the chunky models (model3d/dino3d.js), rendered small and blown up as pixel art.
+// Nothing here runs down or costs anything: it is a place to look at your animal between hunts.
+// sanctuaryScene(o) -> { frame(t) -> canvas, tap(), status(), labels(), events }
+import * as THREE from './model3d/three.module.min.js';
+import { theropod, pose, SPEC } from './model3d/dino3d.js';
+import { grow } from './moments3d.js';
+
+export const SW = 240, SH = 330;
+const GRAD = (() => { const d = new Uint8Array([80, 80, 80, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
+  const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t })();
+const M = (c, o) => new THREE.MeshToonMaterial(Object.assign({ color: c, gradientMap: GRAD }, o || {}));
+let R = null;
+function renderer() { if (!R) { R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(SW, SH, false) } return R }
+const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const blob = (c, s, seg = [8, 6]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg[0], seg[1]), M(c)); m.scale.set(...s); return m };
+const ss = x => x * x * (3 - 2 * x), cl = (x, a, b) => Math.max(a, Math.min(b, x));
+const face = (dx, dz) => Math.atan2(-dz, dx);                       // model forward is +x
+const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+
+// neighbours: fighters from the reels who live on Pangaea (episode numbers as posted)
+const RES = { spino: ['SPINOSAURUS', 'EP 04'], cerato: ['CERATOSAURUS', 'EP 04'], allo: ['ALLOSAURUS', 'EP 02'], giga: ['GIGANOTOSAURUS', 'EP 05'],
+  carcharo: ['CARCHARODONTOSAURUS', 'EP 05'], sucho: ['SUCHOMIMUS', 'EP 08'], trex: ['T. REX', 'EP 01'], trike: ['TRICERATOPS', 'EP 01'], anky: ['ANKYLOSAURUS', 'EP 02'] };
+const NB = { trex: ['trike', 'spino'], trike: ['trex', 'cerato'], anky: ['allo', 'sucho'] };
+
+// light by the player's own clock: dawn, day, dusk, night
+function sky(h) {
+  const K = [[0, 0x0c1428, 0x3a4870, .35, .25], [5, 0x1a2038, 0x4a5078, .4, .35], [7, 0xe8b088, 0xffd8a8, .7, 1.2], [9, 0x8cc0d8, 0xfff4d8, .8, 1.6],
+    [17, 0x8cc0d8, 0xfff0d0, .8, 1.6], [19, 0xd88858, 0xffb070, .65, 1.1], [21, 0x1c2038, 0x50588a, .4, .4], [24, 0x0c1428, 0x3a4870, .35, .25]];
+  let i = 0; while (K[i + 1][0] <= h) i++; const [h0, a0, b0, c0, d0] = K[i], [h1, a1, b1, c1, d1] = K[i + 1], k = (h - h0) / (h1 - h0);
+  const mix = (x, y) => new THREE.Color(x).lerp(new THREE.Color(y), k);
+  return { bg: mix(a0, a1), sun: mix(b0, b1), amb: c0 + (c1 - c0) * k, int: d0 + (d1 - d0) * k, night: h >= 21 || h < 6 };
+}
+
+export function sanctuaryScene(o) {
+  const { key, st, len, name } = o, R0 = rng(11), S = SPEC[key], L = len, P = Math.max(6, L * 2.4);
+  const hour = o.hour ?? (new Date().getHours() + new Date().getMinutes() / 60), SK = sky(hour);
+  const scene = new THREE.Scene(), env = new THREE.Group(), occ = new THREE.Group(); scene.add(env, occ);
+  scene.background = SK.bg; scene.fog = new THREE.Fog(SK.bg, P * 2.2, P * 6);
+  scene.add(new THREE.AmbientLight(0xffffff, SK.amb)); const sun = new THREE.DirectionalLight(SK.sun, SK.int); sun.position.set(-P, P * 2, P * .8); scene.add(sun);
+  const nightK = SK.night ? 1 : 0;
+  // ground (an occluder: legs of a lying animal go under it), grass patches, sand and the sea to the north
+  const gnd = new THREE.Mesh(new THREE.CircleGeometry(P * 8, 40), M(0x5a7f34)); gnd.rotation.x = -Math.PI / 2; occ.add(gnd);
+  for (let i = 0; i < 26; i++) { const p = blob([0x4e7230, 0x67903c, 0x7a8a40, 0x8a7a4a][i % 4], [P * (.2 + R0() * .4), .01, P * (.15 + R0() * .3)], [10, 3]);
+    p.position.set((R0() - .5) * P * 5, .02, (R0() - .5) * P * 4); env.add(p) }
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(P * 16, P * 1.2), M(0xe0cc8c)); sand.rotation.x = -Math.PI / 2; sand.position.set(0, .03, -P * 3.1); env.add(sand);
+  const seaM = M(0x2c6e8c), sea = new THREE.Mesh(new THREE.PlaneGeometry(P * 16, P * 6), seaM); sea.rotation.x = -Math.PI / 2; sea.position.set(0, .05, -P * 6.6); env.add(sea);
+  const foam = []; for (let i = 0; i < 9; i++) { const f = blob(0xf4f0e0, [P * .25, .01, P * .02], [6, 3]); f.position.set((i - 4) * P * .9, .07, -P * 3.65); env.add(f); foam.push(f) }
+  // grass tufts (instanced) that sway
+  const tuftG = new THREE.ConeGeometry(.05, .3, 3); tuftG.translate(0, .15, 0);
+  const NT = 420, tufts = new THREE.InstancedMesh(tuftG, M(0x7fa44a), NT), TT = [], dm = new THREE.Object3D();
+  for (let i = 0; i < NT; i++) { const a = R0() * 7, r = Math.sqrt(R0()) * P * 1.6; TT.push([Math.cos(a) * r, Math.sin(a) * r, .6 + R0() * 1.2, R0() * 7]) }
+  env.add(tufts);
+  // the plot: a fence ring with a gate, a nest and a pond
+  const fM = M(0x8a6a3a), posts = Math.round(P * 2.4);
+  for (let i = 0; i < posts; i++) { const a = i / posts * Math.PI * 2; if (Math.abs(Math.sin(a - Math.PI / 2)) < .08 && Math.cos(a - Math.PI / 2) > 0) continue;
+    const p = new THREE.Mesh(new THREE.BoxGeometry(.18 + P * .01, .9 + P * .03, .18 + P * .01), fM); p.position.set(Math.cos(a) * P, (.9 + P * .03) / 2, Math.sin(a) * P); occ.add(p) }
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(P, .05 + P * .004, 4, 60), M(0xa88a54)); rail.rotation.x = -Math.PI / 2; rail.position.y = .6 + P * .02; occ.add(rail);
+  const POND = [P * .42, P * .32], PR = P * .26;
+  const pondM = M(0x3d8fb0), pond = new THREE.Mesh(new THREE.CircleGeometry(PR, 28), pondM); pond.rotation.x = -Math.PI / 2; pond.position.set(POND[0], .06, POND[1]); env.add(pond);
+  const shore = new THREE.Mesh(new THREE.CircleGeometry(PR * 1.18, 28), M(0xcdb880)); shore.rotation.x = -Math.PI / 2; shore.position.set(POND[0], .04, POND[1]); env.add(shore);
+  for (let i = 0; i < 14; i++) { const a = R0() * 7, r = new THREE.Mesh(new THREE.ConeGeometry(.04 * P / 6, .9 * P / 6, 4), M(0x8aa04a)); r.position.set(POND[0] + Math.cos(a) * PR * 1.05, .45 * P / 6, POND[1] + Math.sin(a) * PR * 1.05); env.add(r) }
+  const ripM = new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0 }), rips = [];
+  for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 24), ripM.clone()); r.rotation.x = -Math.PI / 2; r.position.set(POND[0], .08, POND[1]); env.add(r); rips.push({ r, t0: -9 }) }
+  const NEST = [-P * .42, -P * .28];
+  { const n = new THREE.Mesh(new THREE.TorusGeometry(P * .09, P * .03, 6, 18), M(0x6a4a2a)); n.rotation.x = -Math.PI / 2; n.scale.set(1, 1, .5); n.position.set(NEST[0], P * .01, NEST[1]); env.add(n);
+    for (let i = 0; i < 3; i++) { const sh = blob(0xe8e0c8, [P * .02, P * .012, P * .025], [6, 4]); sh.position.set(NEST[0] + (i - 1) * P * .05, P * .01, NEST[1] + (i % 2) * P * .03); env.add(sh) } }
+  // trees: conifers and cycads, a few rocks and a log; the trees sway
+  const sway = [];
+  function conifer(x, z, s) { const g = new THREE.Group(); g.position.set(x, 0, z); const tr = new THREE.Mesh(new THREE.CylinderGeometry(.25 * s, .35 * s, 2.4 * s, 5), M(0x6a4a2a)); tr.position.y = 1.2 * s; g.add(tr);
+    const top = new THREE.Group(); top.position.y = 2 * s; g.add(top); for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry((1.9 - k * .5) * s, 2.2 * s, 6), M([0x2f5a26, 0x3f6a2e, 0x4f7d36][k])); c.position.y = (.6 + k * 1.1) * s; top.add(c) }
+    occ.add(g); sway.push({ o: top, p: R0() * 7, a: .03 }) }
+  function cycad(x, z, s) { const g = new THREE.Group(); g.position.set(x, 0, z); const tr = new THREE.Mesh(new THREE.CylinderGeometry(.3 * s, .4 * s, 1.1 * s, 6), M(0x7a5a34)); tr.position.y = .55 * s; g.add(tr);
+    const cr = new THREE.Group(); cr.position.y = 1.1 * s; g.add(cr); for (let k = 0; k < 9; k++) { const f = new THREE.Group(); f.rotation.y = k / 9 * Math.PI * 2; f.rotation.z = .5;
+      const lf = blob(k % 2 ? 0x5d8c38 : 0x4a7a2e, [.9 * s, .05 * s, .18 * s], [6, 3]); lf.position.x = .8 * s; f.add(lf); cr.add(f) } occ.add(g); sway.push({ o: cr, p: R0() * 7, a: .06 }) }
+  for (let i = 0; i < 16; i++) { const a = R0() * 7, r = P * (1.25 + R0() * 1.6), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > P * 1.2 && Math.abs(x) < P * .6) continue; (i % 3 ? conifer : cycad)(x, z, P / 7 * (.8 + R0() * .6)) }
+  cycad(-P * .7, P * .45, P / 9); cycad(P * .15, -P * .7, P / 10);
+  for (let i = 0; i < 10; i++) { const a = R0() * 7, r = P * (1.05 + R0() * .8), s = P * (.02 + R0() * .05), rk = blob([0xb8b29e, 0x8a8470][i % 2], [s * 1.4, s * .8, s], [6, 4]); rk.position.set(Math.cos(a) * r, s * .3, Math.sin(a) * r); env.add(rk) }
+  { const lg = new THREE.Mesh(new THREE.CylinderGeometry(P * .035, P * .035, P * .45, 7), M(0x6a4a2a)); lg.rotation.z = Math.PI / 2; lg.rotation.y = .6; lg.position.set(-P * .1, P * .03, P * .62); env.add(lg) }
+  // fireflies at night, dragonflies over the pond by day, pterosaurs overhead
+  const bugM = new THREE.MeshBasicMaterial({ color: SK.night ? 0xf8ff9a : 0x4ad0e0, fog: false }), bugs = [];
+  for (let i = 0; i < (SK.night ? 22 : 5); i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(P * .012, P * .012, P * .012), bugM); env.add(b); bugs.push({ b, a: R0() * 7, r: R0(), s: .5 + R0(), h: R0() }) }
+  const pteros = []; if (!SK.night) for (let i = 0; i < 3; i++) { const g = new THREE.Group(), bd = blob(0x6a4a3a, [P * .05, P * .015, P * .015], [6, 4]); g.add(bd);
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, P * .03, 0, 0, 0, 0, P * .14], 3)); wg.computeVertexNormals();
+    const wm = M(0x9a6a4a, { side: THREE.DoubleSide }), w1 = new THREE.Mesh(wg, wm), w2 = new THREE.Mesh(wg, wm); w2.scale.z = -1; g.add(w1, w2); env.add(g); pteros.push({ g, w1, w2, a: R0() * 7, r: P * (1.2 + R0() * .8), h: P * (1.3 + R0() * .5), s: .12 + R0() * .08 }) }
+
+  // your dinosaur
+  const dino = theropod(key); grow(dino, key, st); const ds = L / S.len; dino.scale.setScalar(ds); scene.add(dino);
+  const me = { x: -P * .1, z: P * .1, h: 0, v: 0, wk: 0, s: SK.night ? 'sleep' : 'look', T: 2, tx: 0, tz: 0, k: 0, call: -9, head: 0 };
+  if (SK.night) { me.x = NEST[0] + P * .12; me.z = NEST[1] + P * .1 } me.h = face(1, .4);
+  const events = []; let say = '';
+  // neighbours: two reel fighters wander outside the fence, at their real size
+  const nbs = (NB[key] || ['spino', 'allo']).map((k, i) => { const m = theropod(k); m.scale.setScalar(1); scene.add(m); const a = i ? -.9 : Math.PI + .9, r = P + SPEC[k].len * .3 + 1;
+    return { k, m, x: Math.cos(a) * r, z: Math.sin(a) * r * .9, h: 0, a, r, wk: 0, T: 4 + i * 3, s: SK.night ? 'sleep' : 'walk', dir: i ? 1 : -1 } });
+  const dinos = [dino, ...nbs.map(n => n.m)];
+
+  // poses on top of pose(): head down (graze, drink), lying down (rest, sleep)
+  function headDown(m, k) { const j = m.userData.j; if (j.neck) j.neck.rotation.z -= (m.userData.S.quad ? .45 : 1.0) * k; if (j.head && !m.userData.S.quad) j.head.rotation.z -= .2 * k }
+  function lie(m, k, t) { const j = m.userData.j, Sx = m.userData.S; j.hips.position.y = Sx.hip * (1 - .62 * k) + Math.sin(t * 1.2) * .02 * k;
+    if (j.legs) j.legs.forEach(Lg => { if (Lg.knee) Lg.knee.rotation.z -= 1.2 * k * (Lg.front ? -1 : 1); if (Lg.hip) Lg.hip.rotation.z += .5 * k * (Lg.front ? -1 : 1) });
+    if (j.neck) j.neck.rotation.z -= .55 * k; if (j.tail) j.tail.forEach(s => s.rotation.z -= .02 * k) }
+  const inPlot = (x, z) => Math.hypot(x, z) < P * .86 && Math.hypot(x - POND[0], z - POND[1]) > PR * 1.25;
+  function pick() { for (let n = 0; n < 20; n++) { const a = R0() * 7, r = Math.sqrt(R0()) * P * .8, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPlot(x, z)) return [x, z] } return [0, 0] }
+  function next() { const r = R0(); me.k = 0;
+    if (me.s === 'walk') { me.s = me.goal || 'look'; me.goal = null; me.T = me.s === 'graze' ? 4 + R0() * 4 : me.s === 'drink' ? 4 + R0() * 3 : me.s === 'rest' ? 9 + R0() * 8 : me.s === 'watch' ? 3 + R0() * 2 : 2 + R0() * 2;
+      if (me.s === 'drink') rips.forEach((q, i) => q.t0 = -9) ; return }
+    me.s = 'walk'; if (r < .32) { me.goal = 'graze';[me.tx, me.tz] = pick() } else if (r < .52) { me.goal = 'drink'; const a = face(me.x - POND[0], me.z - POND[1]); me.tx = POND[0] + Math.cos(-a) * PR * 1.3; me.tz = POND[1] - Math.sin(-a) * PR * 1.3 }
+    else if (r < .66) { me.goal = 'rest';[me.tx, me.tz] = [NEST[0] + P * .12, NEST[1] + P * .1] } else if (r < .8) { me.goal = 'watch'; const n = nbs[0]; const d = Math.hypot(n.x, n.z); me.tx = n.x / d * P * .7; me.tz = n.z / d * P * .7 }
+    else { me.goal = 'look';[me.tx, me.tz] = pick() } }
+  const cam = new THREE.PerspectiveCamera(36, SW / SH, .1, P * 12), out = document.createElement('canvas'); out.width = SW; out.height = SH;
+  const camP = new THREE.Vector3(me.x + L * 1.3, L * 1.1 + 2.2, me.z + L * 2.2 + 3), camL = new THREE.Vector3(me.x, L * .2, me.z);
+  const tmp = document.createElement('canvas'); tmp.width = SW; tmp.height = SH; const tx = tmp.getContext('2d', { willReadFrequently: true });
+  let last = 0, WIDE = 0;
+
+  function frame(t) {
+    const dt = Math.min(.1, Math.max(0, t - last)); last = t;
+    // your dinosaur's day
+    if (me.s === 'call') { const u = t - me.call; me.h = turn(me.h, face(camP.x - me.x, camP.z - me.z), .15); if (u < .5) pose(dino, t, 'idle'); else if (u < 1.7) pose(dino, t, 'wind', Math.min(1, (u - .5) * 2.2), 0); else { pose(dino, t, 'idle'); if (u > 2.4) { me.s = SK.night ? 'sleep' : 'look'; me.T = 1.5; me.k = 0 } } }
+    else if (me.s === 'walk') { const dx = me.tx - me.x, dz = me.tz - me.z, d = Math.hypot(dx, dz), sp = Math.max(.6, L * .18);
+      me.h = turn(me.h, face(dx, dz), .08); me.v = Math.min(sp, d * 1.5); me.x += Math.cos(me.h) * me.v * dt; me.z -= Math.sin(me.h) * me.v * dt; me.wk += me.v * dt / ds;
+      pose(dino, t, 'walk', 0, me.v / ds, me.wk); if (d < Math.max(.3, L * .08)) next() }
+    else { me.T -= dt; me.k = Math.min(1, me.k + dt * 1.2); pose(dino, t, 'idle', 0, 0);
+      if (me.s === 'graze') headDown(dino, ss(me.k) * (.75 + .25 * Math.sin(t * 2.3)));
+      if (me.s === 'drink') { headDown(dino, ss(me.k)); if (me.k >= 1) rips.forEach((q, i) => { if (t - q.t0 > 2.4 && (Math.floor(t * 1.3) % 3) === i) { q.t0 = t; const a = me.h, hx = me.x + Math.cos(a) * L * .45, hz = me.z - Math.sin(a) * L * .45; q.r.position.set(hx, .08, hz) } }) }
+      if (me.s === 'rest' || me.s === 'sleep') lie(dino, ss(me.k), t);
+      if (me.s === 'watch') { const n = nbs[0]; me.h = turn(me.h, face(n.x - me.x, n.z - me.z), .05) }
+      if (me.s === 'look') { const j = dino.userData.j; if (j.neck) j.neck.rotation.y = Math.sin(t * .7) * .35 }
+      if (me.T <= 0 && me.s !== 'sleep') next() }
+    dino.position.set(me.x, 0, me.z); dino.rotation.y = me.h;
+    // neighbours stroll along the far side of the fence, or sleep at night
+    nbs.forEach(n => { if (n.s === 'sleep') { pose(n.m, t, 'idle'); lie(n.m, 1, t) } else { n.T -= dt;
+      if (n.s === 'walk') { const sp = SPEC[n.k].len * .09; n.a += n.dir * sp * dt / n.r; const nx = Math.cos(n.a) * n.r, nz = Math.sin(n.a) * n.r * .9; n.h = turn(n.h, face(nx - n.x, nz - n.z), .1); n.x = nx; n.z = nz; n.wk += sp * dt; pose(n.m, t, 'walk', 0, sp, n.wk); if (n.T < 0) { n.s = 'graze'; n.T = 5 + R0() * 5 } }
+      else { pose(n.m, t, 'idle'); headDown(n.m, .8); if (n.T < 0) { n.s = 'walk'; n.T = 6 + R0() * 6; if (R0() < .3) n.dir *= -1 } } }
+      n.m.position.set(n.x, 0, n.z); n.m.rotation.y = n.h });
+    // world motion
+    sway.forEach(s => { s.o.rotation.z = Math.sin(t * .9 + s.p) * s.a; s.o.rotation.x = Math.cos(t * .7 + s.p) * s.a * .6 });
+    for (let i = 0; i < NT; i++) { const [x, z, h, p] = TT[i]; dm.position.set(x, 0, z); dm.scale.set(P / 7, h * P / 7, P / 7); dm.rotation.set(Math.sin(t * 1.6 + p + x * .2) * .18, 0, Math.cos(t * 1.3 + p) * .12); dm.updateMatrix(); tufts.setMatrixAt(i, dm.matrix) } tufts.instanceMatrix.needsUpdate = true;
+    pondM.color.setHex(0x3d8fb0).lerp(new THREE.Color(0x5aa8c8), (Math.sin(t * 1.1) * .5 + .5) * .25);
+    seaM.color.setHex(0x2c6e8c).lerp(new THREE.Color(0x3a84a4), (Math.sin(t * .6) * .5 + .5) * .3); foam.forEach((f, i) => { f.position.z = -P * 3.65 + Math.sin(t * .8 + i) * P * .05; f.scale.x = P * (.2 + .08 * Math.sin(t + i * 2)) });
+    rips.forEach(q => { const u = (t - q.t0) / 2.2; q.r.material.opacity = u >= 0 && u < 1 ? .6 * (1 - u) : 0; const s = (.05 + u * .5) * L * .5; q.r.scale.set(s, s, s) });
+    bugs.forEach((b, i) => { const a = b.a + t * b.s * .6; if (SK.night) { b.b.position.set(Math.cos(a) * P * (.3 + b.r * .9), P * (.04 + .08 * (Math.sin(t * 2 + i) * .5 + .5)), Math.sin(a * 1.3) * P * (.3 + b.r * .7)); b.b.visible = Math.sin(t * 3 + i * 1.7) > -.3 }
+      else b.b.position.set(POND[0] + Math.cos(a * 2) * PR * (.4 + b.r * .5) + Math.sin(t * 9 + i) * .05 * P / 6, P * .05 + Math.sin(t * 5 + i) * P * .01, POND[1] + Math.sin(a * 1.7) * PR * .6) });
+    pteros.forEach(q => { const a = q.a + t * q.s, x = Math.cos(a) * q.r + me.x * .3, z = Math.sin(a) * q.r * .7 + me.z * .3; q.g.position.set(x, q.h + Math.sin(t + q.a) * P * .05, z); q.g.rotation.y = face(-Math.sin(a), -Math.cos(a) * .7); const f = Math.sin(t * 7 + q.a) * .6; q.w1.rotation.x = f; q.w2.rotation.x = -f });
+    // camera: drift around your animal, keep it framed, slowly
+    // close on your animal most of the time; every ~40 s pull back to show the plot, the neighbours and the coast
+    const cyc = t % 40, wide = t - me.call < 6 ? 0 : cyc > 28 ? ss(cl((cyc - 28) / 3, 0, 1)) * ss(cl((40 - cyc) / 3, 0, 1)) : 0; WIDE = wide;
+    const ca = .5 + Math.sin(t * .05) * .5, D = (L * 1.7 + 1.6) * (1 - wide) + P * 3.3 * wide, want = new THREE.Vector3(me.x * (1 - wide) + Math.sin(ca) * D, (L * .8 + 1.1) * (1 - wide) + P * 1.9 * wide, me.z * (1 - wide) + Math.cos(ca) * D);
+    camP.lerp(want, Math.min(1, dt * .8)); camL.lerp(new THREE.Vector3(me.x * (1 - wide), L * .18, me.z * (1 - wide) - P * .6 * wide), Math.min(1, dt * 1.5)); cam.position.copy(camP); cam.lookAt(camL); scene.fog.near = D * 1.3; scene.fog.far = D * 4.5;
+    say = { walk: me.goal === 'drink' ? 'IS HEADING TO THE POND' : me.goal === 'rest' ? 'IS GOING BACK TO ITS NEST' : me.goal === 'watch' ? 'HAS NOTICED THE ' + RES[nbs[0].k][0] : 'IS WANDERING ITS PLOT',
+      graze: 'IS SNIFFING THROUGH THE FERNS', drink: 'IS DRINKING AT THE POND', rest: 'IS RESTING BY THE NEST', sleep: 'IS ASLEEP. NIGHT ON PANGAEA', watch: 'IS WATCHING THE ' + RES[nbs[0].k][0],
+      look: 'IS LOOKING AROUND', call: 'CALLS BACK TO YOU' }[me.s] || '';
+    // render: environment, then the animals alone with trees, fence and ground writing depth only, then a 1 px outline
+    const r = renderer(), g = out.getContext('2d');
+    dinos.forEach(d => d.visible = false); r.setClearColor(SK.bg, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
+    env.visible = false; occ.traverse(q => { if (q.material) q.material.colorWrite = false }); dinos.forEach(d => d.visible = true); const bg = scene.background; scene.background = null; r.setClearColor(0, 0); r.render(scene, cam); scene.background = bg;
+    tx.clearRect(0, 0, SW, SH); tx.drawImage(r.domElement, 0, 0); const im = tx.getImageData(0, 0, SW, SH), d = im.data, m = new Uint8Array(SW * SH);
+    for (let i = 0; i < SW * SH; i++) m[i] = d[i * 4 + 3] > 90 ? 1 : 0;
+    for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) { const i = y * SW + x, q = i * 4; if (m[i]) d[q + 3] = 255; else if ((x > 0 && m[i - 1]) || (x < SW - 1 && m[i + 1]) || (y > 0 && m[i - SW]) || (y < SH - 1 && m[i + SW])) { d[q] = 14; d[q + 1] = 16; d[q + 2] = 10; d[q + 3] = 255 } else d[q + 3] = 0 }
+    tx.putImageData(im, 0, 0); g.drawImage(tmp, 0, 0); env.visible = true; occ.traverse(q => { if (q.material) q.material.colorWrite = true });
+    if (nightK) { g.fillStyle = 'rgba(10,16,40,.18)'; g.fillRect(0, 0, SW, SH) }
+    return out }
+  const proj = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return v.z > 1 ? null : [(v.x + 1) / 2 * SW, (1 - v.y) / 2 * SH] };
+  return {
+    frame,
+    tap() { if (me.s === 'call') return false; const wasAsleep = me.s === 'sleep'; me.s = 'call'; me.call = t0(); events.push(wasAsleep ? 'wake' : 'roar'); return true },
+    status: () => (name || 'YOUR DINOSAUR') + ' ' + say,
+    labels: () => nbs.map(n => { const p = proj(n.x, SPEC[n.k].hip * 1.9, n.z); return p && { x: p[0], y: p[1], t: RES[n.k][0], ep: RES[n.k][1] } }).filter(Boolean),
+    events, night: SK.night, wide: () => WIDE,
+  };
+  function t0() { return last }
+}

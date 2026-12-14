@@ -512,7 +512,7 @@ let PIC=null,REPIC=false;function drawOwn(pic){PIC=pic;OWN.innerHTML='';const p=
  if(pic){const im=document.createElement('img');im.src=pic;im.style.cssText='width:300px;max-width:86vw;image-rendering:pixelated;background:#2a3a22;border:3px solid #c9a227;border-radius:10px';OWN.appendChild(im)}
  p(STAGES[st]+' &middot; HUNT DAYS '+n+(st<3?' &middot; NEXT STAGE IN '+(STEND[st]+1-n)+(STEND[st]+1-n===1?' DAY':' DAYS'):'')+'<br>HUNTS '+DN.hunts+' &middot; WINS '+DN.wins+(DN.scars.length?' &middot; SCARS '+DN.scars.length:''));
  const b=document.createElement('button');b.style.borderColor='#e8c440';b.innerHTML=(done?'HUNT AGAIN':'TODAY\'S HUNT')+'<br><span style="font-size:8px;color:#bfb49a">'+(done?'Already counted today. Practice hunt, same prey.':'VS '+e.prey+'. Counts toward growing up.')+'</span>';
- b.onclick=()=>begin(e.pair,e.side,e.name,huntSeed(),st<2?'easy':'normal',true);OWN.appendChild(b);const sv=document.createElement('button');sv.textContent='VISIT ITS SANCTUARY';sv.style.cssText='font-size:9px;padding:7px;border-width:2px;width:200px';sv.onclick=openSanct;OWN.appendChild(sv);
+ b.onclick=()=>begin(e.pair,e.side,e.name,huntSeed(),st<2?'easy':'normal',true);OWN.appendChild(b);const sv=document.createElement('button');sv.textContent='VISIT IT ON PANGAEA';sv.style.cssText='font-size:9px;padding:7px;border-width:2px;width:200px';sv.onclick=openSanct;OWN.appendChild(sv);
  const h=document.createElement('p');h.style.cssText='font-size:9px;margin:4px 0 0';h.textContent='FREE FIGHTS (ANY ANIMAL):';OWN.appendChild(h)}
 
 // v0.5 moments (v2): full-screen hatch and stage-up scenes. Render only, tap to skip.
@@ -523,7 +523,7 @@ const GLEN={trex:[1.1,4.5,8,12.3],trike:[0.8,3,5.5,8.5],anky:[0.7,2.5,4.5,7]}; /
 const NAMES5={trex:['RUSTY','SCAR','BRUNO','ROXY','TITAN'],trike:['TANK','HORNET','DOT','BRUTUS','MOSS'],anky:['BOULDER','PEBBLE','CLUBBY','KNOX','ROCKY']};
 const EGGC={trex:['#c9a57a','#9a7650','#5a4028','#e8cfa8'],trike:['#a7b58f','#77866a','#46523a','#d2dcc0'],anky:['#dccb9c','#b09a66','#6e5e38','#f0e4c0']};
 const MW=180,MH=320;
-let M3=null;if(!/[?&]2d/.test(location.search))import('./moments3d.js').then(m=>{if(m.available())M3=m}).catch(e=>console.warn('3D moments off:',e));window.__m3=()=>!!M3;
+let M3=null,S3=null;if(!/[?&]2d/.test(location.search)){import('./moments3d.js').then(m=>{if(m.available())M3=m}).catch(e=>console.warn('3D moments off:',e));import('./sanct3d.js').then(m=>{S3=m}).catch(e=>console.warn('3D sanctuary off:',e))}window.__m3=()=>!!M3;
 
 // pre-rendered frames of your dinosaur at a stage: idle looks, walk cycle, roar. Lpx = body length in screen px.
 function frames(st,Lpx){const e=EGG[DN.key];window.__stage=st;window.__scars=st?DN.scars:[];window.__game(e.pair,1,e.side,'easy');const ln=window.__dbg().an[e.side].s.len,sc=Lpx/ln,w=Math.ceil(Lpx*1.5),h=Math.ceil(Lpx*1.5);
@@ -596,7 +596,7 @@ function hatchMoment(){const k=DN.key,e=EGG[k],[c0,c1,c2,c3]=EGGC[k],F=frames(0,
    const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;align-items:center';const lab=document.createElement('span');lab.style.cssText='font-size:8px;color:#f2e6c8';lab.textContent='NAME IT:';
    const inp=document.createElement('input');inp.maxLength=12;inp.value=nm;inp.style.cssText='font-family:inherit;font-size:11px;width:130px;padding:6px;background:#11181f;color:#f2e6c8;border:2px solid #c9a227;border-radius:6px;text-transform:uppercase;text-align:center';
    const rr=document.createElement('button');rr.textContent='?';rr.title='Another name';rr.style.cssText='width:auto;padding:6px 10px;font-size:10px;background:#11181f;color:#f2e6c8;border:2px solid #c9a227;border-radius:6px';rr.onclick=()=>{inp.value=N[(N.indexOf(inp.value)+1)%N.length]||N[0]};row.append(lab,inp,rr);c.appendChild(row);
-   p('ITS PATH TO ADULT','font-size:7px;color:#bfb49a;margin-top:2px');c.appendChild(growthPath(0));p('One hunt a day grows it. About two weeks to adult. It never dies and nothing runs down while you are away.','font-size:8px;line-height:1.7;color:#bfb49a');
+   p('ITS PATH TO ADULT','font-size:7px;color:#bfb49a;margin-top:2px');c.appendChild(growthPath(0));p('It lives on <span style="color:#e8c440">PANGAEA</span>, the island where every fighter from @jurassic.arena moves in. One hunt a day grows it, about two weeks to adult. It never dies and nothing runs down while you are away.','font-size:8px;line-height:1.7;color:#bfb49a');
    const b=document.createElement('button');b.textContent='START RAISING IT';b.style.cssText='font-family:inherit;font-size:11px;width:240px;padding:11px;background:#5a4a10;color:#f2e6c8;border:3px solid #e8c440;border-radius:10px';
    b.onclick=()=>{DN.name=(inp.value||nm).toUpperCase().replace(/[^A-Z0-9 .'-]/g,'').trim().slice(0,12)||nm;saveDN();close()};c.appendChild(b)}})}
 function sfxOn(){try{audio()}catch(x){}}
@@ -628,7 +628,7 @@ function stageMoment(a,b){const k=DN.key,e=EGG[k],Lmax=150,La=Math.max(26,Lmax*G
    p(b<3?'NEXT: '+STAGES[b+1]+' IN '+(STEND[b]+1-DN.days.length)+' HUNT DAYS':'FULLY GROWN. Its scars tell the story now.','font-size:8px;color:#bfb49a');
    const bt=document.createElement('button');bt.textContent='CONTINUE';bt.style.cssText='font-family:inherit;font-size:11px;width:220px;padding:11px;background:#5a4a10;color:#f2e6c8;border:3px solid #e8c440;border-radius:10px';bt.onclick=close;c.appendChild(bt)}})}
 // v0.5 sanctuary: your dinosaur's own patch of ground between hunts. Render only, no sim.
-function openSanct(){const e=EGG[DN.key],st=stageOf(DN);window.__stage=st;window.__scars=DN.scars;window.__game(e.pair,1,e.side,'easy');const ln=window.__dbg().an[e.side].s.len,sc=[.72,.82,.92,1][st]*(DN.key==='trex'?7:8.5)*12/ln*1.0;
+function openSanct(){if(S3&&M3){try{return openPangaea()}catch(x){console.warn(x)}}const e=EGG[DN.key],st=stageOf(DN);window.__stage=st;window.__scars=DN.scars;window.__game(e.pair,1,e.side,'easy');const ln=window.__dbg().an[e.side].s.len,sc=[.72,.82,.92,1][st]*(DN.key==='trex'?7:8.5)*12/ln*1.0;
  const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:50;background:#0b1015;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px';ov.style.fontFamily=getComputedStyle(menu).fontFamily;
  const W=270,H=300,cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.style.cssText='width:min(92vw,405px);image-rendering:pixelated;border:3px solid #c9a227;border-radius:10px';const g=cv.getContext('2d');
  const bg=document.createElement('canvas');bg.width=W;bg.height=H;const b=bg.getContext('2d');let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
@@ -644,6 +644,31 @@ function openSanct(){const e=EGG[DN.key],st=stageOf(DN);window.__stage=st;window
  const tick=t=>{raf=requestAnimationFrame(tick);if(t-last<100)return;last=t;const dx=tx-x,dy=ty-y,d=Math.hypot(dx,dy);
   if(pause>0){pause--}else if(d<4){pause=10+Math.floor(rnd()*30);tx=40+rnd()*150;ty=50+rnd()*200}else{const th=Math.atan2(dy,dx);let dh=((th-h+Math.PI*3)%(Math.PI*2))-Math.PI;h+=Math.max(-.18,Math.min(.18,dh));x+=Math.cos(h)*1.6;y+=Math.sin(h)*1.6;wk+=.5}
   const fr=window.__sheet(e.side,{w:160,h:160,sc,hd:h,wk,v:pause>0?0:1,st:'stalk',cv:1});g.drawImage(bg,0,0);g.drawImage(fr,Math.round(x-80),Math.round(y-80))};raf=requestAnimationFrame(tick)}
+// v0.5 Pangaea plot (3D): your dinosaur lives on PANGAEA, the island where every fighter from the reels moves in.
+// It wanders, sniffs the ferns, drinks, rests by the nest and sleeps at night (your clock). Tap it and it calls back.
+// Two reel fighters live next door. Nothing runs down while you are away.
+function openPangaea(){const e=EGG[DN.key],st=stageOf(DN),k=DN.key,nm=DN.name||('YOUR '+e.name);window.__stage=st;
+ const sc=S3.sanctuaryScene({key:k,st,len:GLEN[k][st],name:nm});
+ const ov=document.createElement('div');ov.id='pangaea';ov.style.cssText='position:fixed;inset:0;z-index:50;background:#0b1015;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;overflow-y:auto;padding:10px 0';ov.style.fontFamily=getComputedStyle(menu).fontFamily;
+ const hd=document.createElement('p');hd.style.cssText='font-size:9px;line-height:1.8;text-align:center;color:#bfb49a;margin:0;max-width:360px';
+ hd.innerHTML='<span style="color:#e8c440;font-size:13px">PANGAEA</span><br><span style="color:#f2e6c8">'+nm+'\'S PLOT</span> &middot; '+STAGES[st]+' &middot; HUNT DAYS '+DN.days.length;
+ const wrap=document.createElement('div');wrap.style.cssText='position:relative;width:min(94vw,440px,calc((100vh - 190px)*0.727));aspect-ratio:240/330;border:3px solid #c9a227;border-radius:10px;overflow:hidden;cursor:pointer;touch-action:manipulation';
+ const cv=document.createElement('canvas');cv.width=S3.SW;cv.height=S3.SH;cv.style.cssText='width:100%;height:100%;display:block;image-rendering:pixelated';const g=cv.getContext('2d');
+ const lab=document.createElement('div');lab.style.cssText='position:absolute;inset:0;pointer-events:none';
+ const sayEl=document.createElement('div');sayEl.style.cssText='position:absolute;left:6px;right:6px;bottom:6px;background:rgba(7,11,15,.78);color:#f2e6c8;font-size:8px;line-height:1.7;padding:5px 7px;border-radius:6px;text-align:center';
+ const tip=document.createElement('div');tip.textContent='TAP TO CALL '+nm;tip.style.cssText='position:absolute;left:0;right:0;top:8px;text-align:center;color:#e8c440;font-size:8px;text-shadow:0 1px 0 #000';
+ wrap.append(cv,lab,tip,sayEl);
+ const info=document.createElement('p');info.style.cssText='font-size:8px;line-height:1.9;text-align:center;color:#bfb49a;margin:0;max-width:360px';
+ info.innerHTML='HATCHED '+DN.born+' &middot; HUNTS '+DN.hunts+' &middot; WINS '+DN.wins+' &middot; SCARS '+(DN.scars.length?DN.scars.length:'NONE YET')+'<br>Every fighter from @jurassic.arena moves in here. Nothing runs down while you are away.';
+ const cl=document.createElement('button');cl.textContent='BACK';cl.style.cssText='font-family:inherit;font-size:11px;width:200px;padding:10px;background:#11181f;color:#f2e6c8;border:3px solid #c9a227;border-radius:10px;flex-shrink:0';
+ let raf=0,t0=0,lastF=0,taps=0;cl.onclick=()=>{cancelAnimationFrame(raf);ov.remove();drawOwn(portrait())};
+ const PITCH=[[900,1700],[650,1200],[380,760],[150,320]][st];
+ wrap.onclick=()=>{audio();if(sc.tap()){taps++;tip.style.display='none';const w=sc.events[sc.events.length-1]==='wake';setTimeout(()=>sfx(()=>{tn(PITCH[0],PITCH[1],.5,.14,'sawtooth');tn(PITCH[0]*.5,PITCH[1]*.4,.7,.1,'triangle')}),w?500:520)}};
+ ov.append(hd,wrap,info,cl);document.body.appendChild(ov);window.__pangaea=sc;
+ const tick=ts=>{raf=requestAnimationFrame(tick);if(!t0)t0=ts;if(ts-lastF<45)return;lastF=ts;const t=(ts-t0)/1000;g.drawImage(sc.frame(t),0,0);sayEl.textContent=sc.status();
+  const w=sc.wide();lab.innerHTML='';if(w>.4)for(const L of sc.labels()){if(L.x<10||L.x>S3.SW-10||L.y<14||L.y>S3.SH-30)continue;const d=document.createElement('div');d.style.cssText='position:absolute;transform:translate(-50%,-100%);background:#f4ead0;color:#2a1a10;border:2px solid #1a1410;font-size:7px;line-height:1.5;padding:2px 4px;white-space:nowrap;opacity:'+Math.min(1,(w-.4)*3);
+   d.style.left=(L.x/S3.SW*100)+'%';d.style.top=(L.y/S3.SH*100)+'%';d.innerHTML=L.t+'<br><span style="color:#6a5a40">'+L.ep+' · NEIGHBOUR</span>';lab.appendChild(d)}};
+ raf=requestAnimationFrame(tick)}
 function afterHunt(G,won,esc){const a=G.an[CS.side],st0=stageOf(DN),first=!DN.days.includes(today());DN.hunts++;if(won)DN.wins++;if(first)DN.days.push(today());
  const nw=[];for(const k in (a.ph||{})){if(a.brk&&a.brk[k]||a.ph[k]<35){const t=/head|jaw|horn|frill/.test(k)?'head':/leg/.test(k)?'leg':/tail|club/.test(k)?'tail':'flank';nw.push(t)}}
  let sc='';if(nw.length&&DN.scars.length<8){DN.scars.push(nw[0]);sc=' It will carry a new scar ('+nw[0]+').'}
