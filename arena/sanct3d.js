@@ -237,3 +237,40 @@ export function mapScene(o) {
     spot: i => { const r = res[i % res.length], p = proj(r.x, SPEC[r.h[0]].hip * 1.6 + 1, r.z); return { x: p[0], y: p[1], t: r.h[3], ep: r.h[4], by: r.h[5] } },
     plotAt: (x, y) => { const p = proj(PL[0], 0, PL[1]); return Math.hypot(x - p[0], y - p[1]) < 26 } };
 }
+
+// ---------- the menu portrait: your dinosaur up close, breathing, looking about, now and then calling ----------
+export const PW = 240, PHT = 120;
+export function portraitScene(o) {
+  const { key, st, len } = o, L = len, R0 = rng(23), hour = new Date().getHours() + new Date().getMinutes() / 60, SK = sky(hour);
+  const scene = new THREE.Scene(), env = new THREE.Group(); scene.add(env); scene.background = SK.bg; scene.fog = new THREE.Fog(SK.bg, L * 3, L * 9);
+  scene.add(new THREE.AmbientLight(0xffffff, SK.amb + .1)); const sun = new THREE.DirectionalLight(SK.sun, SK.int); sun.position.set(-L * 2, L * 4, L * 3); scene.add(sun);
+  const gnd = new THREE.Mesh(new THREE.CircleGeometry(L * 12, 30), M(0x5a7f34)); gnd.rotation.x = -Math.PI / 2; env.add(gnd);
+  for (let i = 0; i < 12; i++) { const p = blob([0x4e7230, 0x67903c, 0x8a7a4a][i % 3], [L * (.3 + R0() * .6), .01, L * (.2 + R0() * .4)], [10, 3]); p.position.set((R0() - .5) * L * 8, .01, -R0() * L * 5); env.add(p) }
+  const tuftG = new THREE.ConeGeometry(.05, .3, 3); tuftG.translate(0, .15, 0); const NT = 160, tufts = new THREE.InstancedMesh(tuftG, M(0x7fa44a), NT), TT = [], dm = new THREE.Object3D();
+  for (let i = 0; i < NT; i++) TT.push([(R0() - .5) * L * 7, -R0() * L * 4 + L, .6 + R0(), R0() * 7]); env.add(tufts);
+  const sway = []; for (let i = 0; i < 6; i++) { const s = L / 4 * (.7 + R0() * .6), g = new THREE.Group(), x = (i - 2.5) * L * 1.4 + (R0() - .5) * L, z = -L * (2.2 + R0() * 2);
+    g.position.set(x, 0, z); const tr = new THREE.Mesh(new THREE.CylinderGeometry(.3 * s, .4 * s, 1.1 * s, 6), M(0x7a5a34)); tr.position.y = .55 * s; g.add(tr); const cr = new THREE.Group(); cr.position.y = 1.1 * s; g.add(cr);
+    for (let k = 0; k < 9; k++) { const f = new THREE.Group(); f.rotation.y = k / 9 * Math.PI * 2; f.rotation.z = .5; const lf = blob(k % 2 ? 0x5d8c38 : 0x4a7a2e, [.9 * s, .05 * s, .18 * s], [6, 3]); lf.position.x = .8 * s; f.add(lf); cr.add(f) } env.add(g); sway.push({ o: cr, p: R0() * 7 }) }
+  const dino = theropod(key); grow(dino, key, st); dino.scale.setScalar(L / SPEC[key].len); scene.add(dino);
+  const cam = new THREE.PerspectiveCamera(30, PW / PHT, .05, L * 30), out = document.createElement('canvas'); out.width = PW; out.height = PHT;
+  const tmp = document.createElement('canvas'); tmp.width = PW; tmp.height = PHT; const tx = tmp.getContext('2d', { willReadFrequently: true });
+  let act = 'idle', aT = 3, aU = 0, look = 0, lookT = 0, callAt = -9, pend = false; const events = [];
+  function frame(t) {
+    aT -= .08; if (aT <= 0) { const r = R0(); act = r < .35 ? 'look' : r < .55 ? 'sniff' : r < .7 ? 'call' : 'idle'; aT = act === 'call' ? 2.2 : 2 + R0() * 3; aU = 0; lookT = (R0() - .5) * 1.2; if (act === 'call') { callAt = t; events.push('call') } }
+    if (pend) { pend = false; act = 'call'; aT = 2.2; callAt = t }
+    aU += .08; look += (((act === 'look') ? lookT : 0) - look) * .08;
+    if (act === 'call') { const u = t - callAt; if (u < 1.3) pose(dino, t, 'wind', Math.min(1, u * 1.6), 0); else pose(dino, t, 'idle') } else pose(dino, t, 'idle', 0, 0);
+    const j = dino.userData.j; if (j.neck) { j.neck.rotation.y = look; if (act === 'sniff') j.neck.rotation.z -= (dino.userData.S.quad ? .4 : .9) * Math.min(1, aU) * (.8 + .2 * Math.sin(t * 3)) }
+    dino.rotation.y = -Math.PI / 2 + .9 + Math.sin(t * .15) * .15;
+    for (let i = 0; i < NT; i++) { const [x, z, h, p] = TT[i]; dm.position.set(x, 0, z); dm.scale.set(L / 4, h * L / 4, L / 4); dm.rotation.set(Math.sin(t * 1.6 + p + x) * .2, 0, Math.cos(t * 1.3 + p) * .12); dm.updateMatrix(); tufts.setMatrixAt(i, dm.matrix) } tufts.instanceMatrix.needsUpdate = true;
+    sway.forEach(s => { s.o.rotation.z = Math.sin(t * .9 + s.p) * .05 });
+    const a = .35 + Math.sin(t * .1) * .12, D = L * 1.35 + .6; cam.position.set(Math.sin(a) * D, L * .32 + .25, Math.cos(a) * D); cam.lookAt(0, SPEC[key].hip * L / SPEC[key].len * .75, 0);
+    const r = renderer(PW, PHT), g = out.getContext('2d');
+    dino.visible = false; r.setClearColor(SK.bg, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
+    env.visible = false; dino.visible = true; const bg = scene.background; scene.background = null; r.setClearColor(0, 0); r.render(scene, cam); scene.background = bg; env.visible = true;
+    tx.clearRect(0, 0, PW, PHT); tx.drawImage(r.domElement, 0, 0); const im = tx.getImageData(0, 0, PW, PHT), d = im.data, m = new Uint8Array(PW * PHT);
+    for (let i = 0; i < PW * PHT; i++) m[i] = d[i * 4 + 3] > 90 ? 1 : 0;
+    for (let y = 0; y < PHT; y++) for (let x = 0; x < PW; x++) { const i = y * PW + x, q = i * 4; if (m[i]) d[q + 3] = 255; else if ((x > 0 && m[i - 1]) || (x < PW - 1 && m[i + 1]) || (y > 0 && m[i - PW]) || (y < PHT - 1 && m[i + PW])) { d[q] = 14; d[q + 1] = 16; d[q + 2] = 10; d[q + 3] = 255 } else d[q + 3] = 0 }
+    tx.putImageData(im, 0, 0); g.drawImage(tmp, 0, 0); return out }
+  return { frame, events, poke() { if (act === 'call') return false; pend = true; return true } };
+}

@@ -494,6 +494,15 @@ if(!window.__noauto){let seed=59,last=0,go=false;const start=()=>{try{window.__i
 #menu p{font-size:9px;line-height:1.8;margin:0 0 6px;text-align:center;max-width:340px;color:#bfb49a}
 #menu button{font:inherit;font-size:11px;width:300px;max-width:86vw;padding:11px 10px;flex-shrink:0;background:#11181f;color:#f2e6c8;border:3px solid #c9a227;border-radius:10px;line-height:1.6}
 #menu small{font-size:7px;color:#7d7564;margin-top:10px;text-align:center;line-height:1.8}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(232,196,64,0)}50%{box-shadow:0 0 16px 3px rgba(232,196,64,.55)}}
+@keyframes slam{0%{transform:scale(2.4);opacity:0}55%{transform:scale(.9);opacity:1}75%{transform:scale(1.06)}100%{transform:scale(1)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+#menu button{transition:transform .08s,filter .08s}#menu button:active{transform:scale(.95);filter:brightness(1.25)}
+#menu .hunt{animation:glow 2.2s ease-in-out infinite}
+#menu .fb{display:flex;align-items:center;gap:6px;text-align:center}#menu .fb>span.t{flex:1}#menu .fb img{width:54px;image-rendering:pixelated;flex-shrink:0}
+#menu h1{animation:bob 3s ease-in-out infinite}
+.res{display:block;font-size:20px;margin:2px 0 6px;animation:slam .5s ease-out both}
 #list{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;max-width:340px}
 @media (min-aspect-ratio:3/4){#bite{right:calc(50vw - 28.125vh + 3vh);width:15vh;height:15vh}#run{right:calc(50vw - 28.125vh + 20vh);width:10vh;height:10vh}}
 </style>
@@ -511,7 +520,27 @@ const F=[['spino-cerato',1,'CERATOSAURUS','VS SPINOSAURUS (7.4 T). 9X HEAVIER. B
 const ROLE={'CERATOSAURUS':'pred','T. REX':'pred','ALLOSAURUS':'pred','SPINOSAURUS':'pred','TRICERATOPS':'horn','ANKYLOSAURUS':'club'};
 const I=window.__inp,menu=document.getElementById('menu'),list=document.getElementById('list');let go=false,last=0,cur=null,CS=null,keys={},dif='normal';
 const dl=document.createElement('div');dl.style.cssText='display:flex;gap:8px;margin-bottom:4px';['easy','normal','sim'].forEach(d=>{const b=document.createElement('button');b.textContent=d.toUpperCase();b.style.cssText='width:auto;padding:10px 12px;font-size:9px';b.onclick=()=>{dif=d;[...dl.children].forEach(x=>x.style.background='#11181f');b.style.background='#5a4a10'};if(d===dif)b.style.background='#5a4a10';dl.appendChild(b)});list.before(dl);
-F.forEach((f,i)=>{const b=document.createElement('button');b.innerHTML='YOU: '+f[2]+'<br><span style="font-size:8px;color:#bfb49a">'+f[3]+'</span>';b.onclick=()=>start(i);list.appendChild(b)});
+F.forEach((f,i)=>{const b=document.createElement('button');b.className='fb';b.innerHTML='<img data-s="'+i+'a"><span class="t">YOU: '+f[2]+'<br><span style="font-size:8px;color:#bfb49a">'+f[3]+'</span></span><img data-s="'+i+'b">';b.onclick=()=>start(i);list.appendChild(b)});
+// live bits of the menu: canvases drawn only while on screen and the menu is showing
+const LIVE=new Set(),IO=new IntersectionObserver(es=>es.forEach(e=>e.target.__vis=e.isIntersecting));
+function live(cv,fn,ms){cv.__vis=false;IO.observe(cv);LIVE.add({cv,fn,ms,last:0,t0:0})}
+function menuBusy(){return menu.style.display==='none'||!!document.querySelector('#pangaea,#trip,#consent,#moment')}
+(function liveTick(ts){requestAnimationFrame(liveTick);if(menuBusy())return;for(const o of LIVE){if(!o.cv.isConnected){LIVE.delete(o);continue}if(!o.cv.__vis||ts-o.last<o.ms)continue;o.last=ts;if(!o.t0)o.t0=ts;try{o.fn((ts-o.t0)/1000)}catch(x){console.warn(x);LIVE.delete(o)}}})(0);
+// a speckled pixel egg that rocks now and then, with a soft heartbeat glow
+function eggCanvas(k){const [c0,c1,c2,c3]=EGGC[k],cv=document.createElement('canvas');cv.width=28;cv.height=36;cv.style.cssText='width:42px;height:54px;image-rendering:pixelated;flex-shrink:0';const g=cv.getContext('2d'),ph={trex:0,trike:1.3,anky:2.6}[k];
+ live(cv,t=>{t+=ph;g.clearRect(0,0,28,36);const w=(t%4.2)<.6?Math.sin(t*28)*.16*(1-(t%4.2)/.6):0,hb=Math.max(0,Math.sin(t*2.4))**6;
+  g.fillStyle='rgba(255,220,140,'+(.18*hb)+')';g.beginPath();g.ellipse(14,19,13,16,0,0,7);g.fill();g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(14,33,8,2,0,0,7);g.fill();
+  g.save();g.translate(14,32);g.rotate(w);g.translate(0,-13);g.beginPath();g.ellipse(0,0,9,12,0,0,7);g.save();g.clip();g.fillStyle=c0;g.fillRect(-9,-12,18,24);g.fillStyle=c1;g.fillRect(3,-12,6,24);g.fillStyle=c3;g.fillRect(-6,-8,2,3);
+  g.fillStyle=c2;for(let i=0;i<9;i++)g.fillRect(((i*29)%16)-8,((i*53)%22)-11,1+(i%3===0),1);g.restore();g.restore()},90);return cv}
+// fight list: each side's animal walking toward the other (top-down fight sprites, made once)
+function fightSprites(){const fr={};try{for(let i=0;i<F.length;i++){const f=F[i];window.__stage=null;window.__scars=null;window.__game(f[0],1,f[1],'easy');const G=window.__dbg();
+   for(const sd of [0,1]){const me=sd===0?f[1]:1-f[1],a=G.an[me],sc=48/a.s.len;fr[i+(sd?'b':'a')]=[0,1,2,3].map(n=>window.__sheet(me,{w:60,h:36,sc,hd:sd?Math.PI:0,wk:n*.55,v:1,st:'stalk'}))}}}catch(x){console.warn(x);return}
+ let n=0;setInterval(()=>{if(menuBusy())return;n++;for(const im of list.querySelectorAll('img[data-s]')){const f=fr[im.dataset.s];if(f)im.src=f[n%4]}},170);for(const im of list.querySelectorAll('img[data-s]')){const f=fr[im.dataset.s];if(f)im.src=f[0]}}
+setTimeout(fightSprites,400);
+// buttons answer with a little tick; menu items rise in when the menu opens
+menu.addEventListener('pointerdown',e=>{if(e.target.closest('button')){audio();if(AC)tn(900,1300,.05,.05,'square')}});
+function menuIn(){let i=0;for(const c of [...menu.children,...OWN.children,...list.children]){c.style.animation='none';void c.offsetWidth;c.style.animation='rise .4s '+(Math.min(i++,14)*.035)+'s ease-out both'}}
+setTimeout(menuIn,50);
 const bite=document.getElementById('bite'),run=document.getElementById('run');
 // v0.5 your own dinosaur: pick an egg, raise it by hunting once a day. No timers, nothing to buy, nothing lost.
 const EGG={trex:{pair:'trex-trike',side:0,name:'T. REX',prey:'TRICERATOPS',line:'Built to bite. Grows from a fast, long-legged juvenile into a bone-crushing adult.'},
@@ -542,13 +571,16 @@ requestAnimationFrame(mapTick);
 function portrait(){try{const e=EGG[DN.key];window.__stage=stageOf(DN);window.__scars=DN.scars;window.__game(e.pair,1,e.side,'easy');const st=stageOf(DN);const ln=window.__dbg().an[e.side].s.len;return window.__sheet(e.side,{w:180,h:90,sc:[.72,.82,.92,1][st]*(DN.key==='trex'?128:104)/ln,hd:0})}catch(err){return null}}
 let PIC=null,REPIC=false;function drawOwn(pic){PIC=pic;OWN.innerHTML='';const p=t=>{const x=document.createElement('p');x.innerHTML=t;OWN.appendChild(x);return x};
  if(!DN){p('<span style="color:#e8c440;font-size:10px">CHOOSE YOUR FIRST DINOSAUR</span>');p('Pick one egg. You raise what hatches by taking it on one hunt a day. It grows over about two weeks of play. No timers, nothing to buy, and it never dies.');
-  for(const k in EGG){const e=EGG[k],b=document.createElement('button');b.innerHTML=e.name+' EGG<br><span style="font-size:8px;color:#bfb49a">'+e.line+'</span>';b.onclick=()=>{DN={key:k,born:today(),days:[],hunts:0,wins:0,scars:[]};saveDN();try{track('hatch',{key:k})}catch(err){}audio();drawOwn(portrait());hatchMoment()};OWN.appendChild(b)}
+  for(const k in EGG){const e=EGG[k],b=document.createElement('button');b.className='fb';b.innerHTML='<span class="t">'+e.name+' EGG<br><span style="font-size:8px;color:#bfb49a">'+e.line+'</span></span>';b.prepend(eggCanvas(k));b.onclick=()=>{DN={key:k,born:today(),days:[],hunts:0,wins:0,scars:[]};saveDN();try{track('hatch',{key:k})}catch(err){}audio();drawOwn(portrait());hatchMoment()};OWN.appendChild(b)}
   const h=document.createElement('p');h.style.cssText='font-size:9px;margin:4px 0 0';h.textContent='OR PICK ANY FIGHT BELOW:';OWN.appendChild(h);return}
  const e=EGG[DN.key],st=stageOf(DN),n=DN.days.length,done=DN.days.includes(today());
  p('<span style="color:#e8c440;font-size:10px">'+(DN.name?DN.name+' &middot; ':'')+'YOUR '+e.name+'</span>');
+ if(S3&&M3){try{const sc=S3.portraitScene({key:DN.key,st,len:GLEN[DN.key][st]}),cv=document.createElement('canvas');cv.width=S3.PW;cv.height=S3.PHT;cv.title='Tap to call';
+   cv.style.cssText='width:300px;max-width:86vw;image-rendering:pixelated;border:3px solid #c9a227;border-radius:10px;cursor:pointer;display:block';const g=cv.getContext('2d'),PI2=[[900,1700],[650,1200],[380,760],[150,320]][st];let ne=0;
+   cv.onclick=()=>{audio();sc.poke()};live(cv,t=>{g.drawImage(sc.frame(t),0,0);while(ne<sc.events.length){ne++;if(AC)sfx(()=>{tn(PI2[0],PI2[1],.45,.08,'sawtooth');tn(PI2[0]*.5,PI2[1]*.4,.6,.06,'triangle')})}},70);OWN.appendChild(cv);pic=null}catch(x){console.warn(x)}}
  if(pic){const im=document.createElement('img');im.src=pic;im.style.cssText='width:300px;max-width:86vw;image-rendering:pixelated;background:#2a3a22;border:3px solid #c9a227;border-radius:10px';OWN.appendChild(im)}
  p(STAGES[st]+' &middot; HUNT DAYS '+n+(st<3?' &middot; NEXT STAGE IN '+(STEND[st]+1-n)+(STEND[st]+1-n===1?' DAY':' DAYS'):'')+'<br>HUNTS '+DN.hunts+' &middot; WINS '+DN.wins+(DN.scars.length?' &middot; SCARS '+DN.scars.length:''));
- const b=document.createElement('button');b.style.borderColor='#e8c440';b.innerHTML=(done?'HUNT AGAIN':'TODAY\'S HUNT')+'<br><span style="font-size:8px;color:#bfb49a">'+(done?'Already counted today. Practice hunt, same prey.':'VS '+e.prey+'. Counts toward growing up.')+'</span>';
+ const b=document.createElement('button');b.style.borderColor='#e8c440';if(!done)b.className='hunt';b.innerHTML=(done?'HUNT AGAIN':'TODAY\'S HUNT')+'<br><span style="font-size:8px;color:#bfb49a">'+(done?'Already counted today. Practice hunt, same prey.':'VS '+e.prey+'. Counts toward growing up.')+'</span>';
  b.onclick=()=>huntTrip('leave',{prey:e.prey},()=>begin(e.pair,e.side,e.name,huntSeed(),st<2?'easy':'normal',true));OWN.appendChild(b);const sv=document.createElement('button');sv.textContent='VISIT IT ON PANGAEA';sv.style.cssText='font-size:9px;padding:7px;border-width:2px;width:200px';sv.onclick=openSanct;OWN.appendChild(sv);
  const h=document.createElement('p');h.style.cssText='font-size:9px;margin:4px 0 0';h.textContent='FREE FIGHTS (ANY ANIMAL):';OWN.appendChild(h)}
 
@@ -560,7 +592,7 @@ const GLEN={trex:[1.1,4.5,8,12.3],trike:[0.8,3,5.5,8.5],anky:[0.7,2.5,4.5,7]}; /
 const NAMES5={trex:['RUSTY','SCAR','BRUNO','ROXY','TITAN'],trike:['TANK','HORNET','DOT','BRUTUS','MOSS'],anky:['BOULDER','PEBBLE','CLUBBY','KNOX','ROCKY']};
 const EGGC={trex:['#c9a57a','#9a7650','#5a4028','#e8cfa8'],trike:['#a7b58f','#77866a','#46523a','#d2dcc0'],anky:['#dccb9c','#b09a66','#6e5e38','#f0e4c0']};
 const MW=180,MH=320;
-let M3=null,S3=null;if(!/[?&]2d/.test(location.search)){import('./moments3d.js').then(m=>{if(m.available())M3=m}).catch(e=>console.warn('3D moments off:',e));import('./sanct3d.js').then(m=>{S3=m}).catch(e=>console.warn('3D sanctuary off:',e))}window.__m3=()=>!!M3;
+let M3=null,S3=null;if(!/[?&]2d/.test(location.search)){import('./moments3d.js').then(m=>{if(m.available())M3=m}).catch(e=>console.warn('3D moments off:',e));import('./sanct3d.js').then(m=>{S3=m;if(DN&&M3)drawOwn(PIC)}).catch(e=>console.warn('3D sanctuary off:',e))}window.__m3=()=>!!M3;
 
 // pre-rendered frames of your dinosaur at a stage: idle looks, walk cycle, roar. Lpx = body length in screen px.
 function frames(st,Lpx){const e=EGG[DN.key];window.__stage=st;window.__scars=st?DN.scars:[];window.__game(e.pair,1,e.side,'easy');const ln=window.__dbg().an[e.side].s.len,sc=Lpx/ln,w=Math.ceil(Lpx*1.5),h=Math.ceil(Lpx*1.5);
@@ -795,7 +827,7 @@ function recStop(label){if(!REC)return;const r=REC;REC=null;r.onstop=()=>{const 
 window.__clip=()=>CLIP;
 function begin(pair,side,name,seed,d,hunt){CS={pair,side,name,hunt,d};recStart();const r=ROLE[name];bite.textContent=r==='pred'?'BITE':r==='horn'?'GORE':'CLUB';run.textContent=r==='horn'?'CHARGE':'RUN';audio();if(hunt){window.__stage=stageOf(DN);window.__scars=DN.scars}else{window.__stage=null;window.__scars=null}window.__game(pair,seed,side,d);menu.style.display='none';go=true;try{track('fight_start',{pair,side,dif:d,hunt:hunt?1:0,rematch:Date.now()-(+localStorage.getItem('ma_last')||0)<60000})}catch(e){}}
 function start(i){const f=F[i];begin(f[0],f[1],f[2],1+Math.floor(Math.random()*120),dif,false)}
-const loop=t=>{requestAnimationFrame(loop);if(!go||t-last<32)return;last=t;kb();if(window.__frame()){go=false;const G=window.__dbg(),esc=G.how==='ESCAPED',won=!esc&&G.winner===CS.side;let extra='';if(CS.hunt)extra=afterHunt(G,won,esc);document.getElementById('msg').textContent=(esc?'YOU GOT AWAY':won?'YOU WIN':'YOU LOSE')+' ('+G.how+' AT '+G.t.toFixed(1)+' S, '+CS.d.toUpperCase()+'). '+extra+(CS.hunt?'':' PICK A FIGHT:');menu.style.display='flex';try{track('fight_end',{how:G.how,won,pair:CS.pair,side:CS.side,dif:CS.d,hunt:CS.hunt?1:0,t:+G.t.toFixed(1)});localStorage.setItem('ma_last',Date.now())}catch(e){}recStop('I played the '+CS.name.toLowerCase().replace(/^./,c=>c.toUpperCase())+' and '+(esc?'got away':won?'won':'lost')+' in '+G.t.toFixed(0)+' s.');if(REPIC){REPIC=false;setTimeout(()=>drawOwn(portrait()),60)}}};
+const loop=t=>{requestAnimationFrame(loop);if(!go||t-last<32)return;last=t;kb();if(window.__frame()){go=false;const G=window.__dbg(),esc=G.how==='ESCAPED',won=!esc&&G.winner===CS.side;let extra='';if(CS.hunt)extra=afterHunt(G,won,esc);{const m=document.getElementById('msg'),big=esc?'YOU GOT AWAY':won?'YOU WIN':'YOU LOSE';m.innerHTML='<span class="res" style="color:'+(won||esc?'#e8c440':'#e07a5a')+'">'+big+'</span>'+G.how+' AT '+G.t.toFixed(1)+' S, '+CS.d.toUpperCase()+'. '+extra+(CS.hunt?'':' PICK A FIGHT:')}menu.style.display='flex';menuIn();menu.scrollTop=0;try{track('fight_end',{how:G.how,won,pair:CS.pair,side:CS.side,dif:CS.d,hunt:CS.hunt?1:0,t:+G.t.toFixed(1)});localStorage.setItem('ma_last',Date.now())}catch(e){}recStop('I played the '+CS.name.toLowerCase().replace(/^./,c=>c.toUpperCase())+' and '+(esc?'got away':won?'won':'lost')+' in '+G.t.toFixed(0)+' s.');if(REPIC){REPIC=false;setTimeout(()=>drawOwn(portrait()),60)}}};
 requestAnimationFrame(loop);
 // sound: small WebAudio synth driven by sim events
 let AC=null,MS=null;function audio(){try{if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();MS=AC.createGain();MS.gain.value=.5;MS.connect(AC.destination)}AC.resume()}catch(e){}}
