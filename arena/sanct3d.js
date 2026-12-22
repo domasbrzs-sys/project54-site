@@ -20,7 +20,7 @@ const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const blob = (c, s, seg = [8, 6]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg[0], seg[1]), M(c)); m.scale.set(...s); return m };
 // real shadows: the sun follows the scene's size; everything solid casts and receives, 'ground' only receives. The first pass must not hide the
 // animals (a hidden animal has no shadow), so ghost() stops them painting instead
-function shadows(scene, sun, S, res, ground = []) { const r = renderer(); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(res, res); const c = sun.shadow.camera; c.left = c.bottom = -S; c.right = c.top = S; c.near = .1; c.far = sun.position.length() + S * 3; sun.shadow.bias = -.0015; sun.shadow.normalBias = S * .002;
+function shadows(scene, sun, S, res, ground = []) { const r = R; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(res, res); const c = sun.shadow.camera; c.left = c.bottom = -S; c.right = c.top = S; c.near = .1; c.far = sun.position.length() + S * 3; sun.shadow.bias = -.0015; sun.shadow.normalBias = S * .002;
   scene.traverse(o => { if (!o.isMesh || o.material.transparent) return; o.receiveShadow = !o.userData.noRec; o.castShadow = !ground.includes(o) }) }
 const ghost = (list, on) => list.forEach(d => d.traverse(q => { if (q.isMesh) for (const m of Array.isArray(q.material) ? q.material : [q.material]) { m.colorWrite = !on; m.depthWrite = !on } }));
 const ss = x => x * x * (3 - 2 * x), cl = (x, a, b) => Math.max(a, Math.min(b, x));
