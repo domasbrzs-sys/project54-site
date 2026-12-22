@@ -334,9 +334,12 @@ function drawAnimal(g,a,sc,flash,cx,cy){const ME=G.pl!=null&&a.side===G.pl&&!a.p
 let VC={x:0,y:0,s:6,cy:LCY,ox:0,oy:0};const l2s=(x,y)=>[(x-VC.x)*VC.s+LCX+VC.ox,(y-VC.y)*VC.s+VC.cy+VC.oy];
 /* alpha threshold; with outline: three-step shade away from a top-left light, two-step rim light, 1 px dark outline */
 /* 3D models (v0.4): chunky jointed models rendered with three.js into the sprite layer. Render only: reads sim state, never writes it. */
-const V34=0,K34=1,GZ=1.55;let M3D=null,NO3D=/[?&]2d\b/.test(location.search),CHUNKY3=/[?&]chunky\b/.test(location.search),SKIN='';try{SKIN=localStorage.getItem('ma_skin')||''}catch(e){}window.__setSkin=k=>{SKIN=k||'';try{localStorage.setItem('ma_skin',SKIN)}catch(e){}};
-(async()=>{if(NO3D)return;try{const T=await import('./model3d/three.module.min.js');if(CHUNKY3){const D=await import('./model3d/dino3d.js');M3D=init3d(T,D)}else{const RG=await import('./model3d/rig3d.js');M3D=initRig3(T,RG)}}catch(e){console.warn('3D models off:',e)}})();
-/* 18 Dec (Domas: "this is still in 2D"): fights draw the reel engine's rigged models (model3d/rig3d.js, owned by the models work; never edit it here).
+const V34=0,K34=1,GZ=1.55;let M3D=null,NO3D=/[?&]2d\b/.test(location.search),CHUNKY3=/[?&]chunky\b/.test(location.search),FLAT3=/[?&]flat\b/.test(location.search),F3=null,SKIN='';try{SKIN=localStorage.getItem('ma_skin')||''}catch(e){}window.__setSkin=k=>{SKIN=k||'';try{localStorage.setItem('ma_skin',SKIN)}catch(e){}};
+(async()=>{if(NO3D)return;try{const T=await import('./model3d/three.module.min.js');if(CHUNKY3){const D=await import('./model3d/dino3d.js');M3D=init3d(T,D)}else if(FLAT3){const RG=await import('./model3d/rig3d.js');M3D=initRig3(T,RG)}else{const Q=await import('./fight3d.js');F3=Q.initFight3(FENV);window.__f3=F3}}catch(e){console.warn('3D models off:',e)}})();
+/* 22 Dec (Domas: "the fights are still 2d even though the models of the dinos arent"): fights are a real 3D scene (fight3d.js):
+   perspective camera, terrain, water, trees, sun and shadows. The sim is unchanged and still flat. ?flat = the 18 Dec look (3D animals on the drawn map). */
+const FENV={get G(){return G},get TH(){return TH},get WM(){return WM},get HM(){return HM},get FR(){return FR},get SEED(){return SEED},get SKIN(){return SKIN},HOLD,sy:x=>sy(x),inp:INP,get GFX(){return GFX}};
+/* 18 Dec (Domas: "this is still in 2D"): ?flat draws the reel engine's rigged models (model3d/rig3d.js, owned by the models work; never edit it here).
    Animals live in metres at their sim position; an oblique camera keeps the ground 1:1 with the 2D arena (hitboxes stay true) and lifts height toward screen-up by KO.
    Render only: the fight sim is unchanged. ?chunky = old chunky models, ?2d = sprites. */
 function initRig3(T,RG){const cv=document.createElement('canvas');cv.width=LW;cv.height=LH;
@@ -482,15 +485,20 @@ function drawCards(k){const w=G.winner===1&&G.np>1?G.an.filter(x=>x.side===1&&!x
   if(G.pl!=null){tx('REMATCH OR A NEW FIGHT?',22,y+60,PS(8),UI.gold);tx('BACK TO THE MENU IN A MOMENT',22,y+80,JR(12),UI.mut)}else{tx('NEXT FIGHT?',22,y+56,PS(16),UI.gold);tx('COMMENT: DINO VS DINO',22,y+74,JR(20),UI.txt);tx('FOLLOW TO SEE YOUR PICK FIGHT',22,y+95,JR(10),UI.mut)}}}
 function rpSnap(){const n=G.atk[G.dec].n,first=SNAP[0].n,last=SNAP[SNAP.length-1].n,want=n-RPB+REPLAY/2,i=Math.round(cl(want,first,last))-first;return{sn:SNAP[Math.max(0,Math.min(SNAP.length-1,i))],over:Math.max(0,want-last)}}
 function drawScale(){if(PH&&!PH.rp&&FR-PH.f0>=PH.lin)return;const g=FL,L=Math.round(5*VC.s),x=30,y=364;if(L<4)return;g.fillStyle='rgba(7,11,15,.72)';g.fillRect(x-3,y-6,L+33,12);g.fillStyle='#e6edf2';g.fillRect(x,y,L,2);g.fillRect(x,y-3,1,5);g.fillRect(x+L-1,y-3,1,5);g.font=PS(8);g.textBaseline='top';g.textAlign='left';g.fillText('5M',x+L+5,y-3)}
+// the menu makes its pictures by starting short games: no need to draw a 3D scene behind it
+const menuShown=()=>{const m=document.getElementById('menu');return!!m&&m.style.display!=='none'};
+// 3D fights: an arrow at the edge of the screen when the rival is out of view (drawn on the HUD layer)
+function offArrow(){if(G.over)return;for(const o of G.an){if(o.side===G.pl||o.down)continue;const q=F3.project(o.x,1.5,o.y);let x=(q.x*W-13.5*W/LW)/(W*.9)*LW,y=(q.y*H-6.6*W/LW)/(H*.9)*LH;if(!q.behind&&x>-4&&x<274&&y>110&&y<400)continue;if(q.behind){x=270-x;y=400}const ex=cl(x,12,258),ey=cl(y,150,350),h=Math.atan2(y-ey,x-ex),c=Math.cos(h),n=Math.sin(h);
+ for(const[r,col]of[[2,'#16130e'],[0,o.s.col]]){HL.fillStyle=col;HL.beginPath();HL.moveTo(ex+c*(9+r),ey+n*(9+r));HL.lineTo(ex-c*(3+r)-n*(6+r),ey-n*(3+r)+c*(6+r));HL.lineTo(ex-c*(3+r)+n*(6+r),ey-n*(3+r)-c*(6+r));HL.fill()}}}
 function draw(){let LIVE=null;if(REPLAY>=0){const{sn,over}=rpSnap();LIVE={an:G.an,fx:G.fx,drops:G.drops,prints:G.prints,debris:G.debris,t:G.t};G.an=sn.an;G.fx=sn.fx.map(f=>({...f,age:f.age+over/60})).filter(f=>f.age<.7);G.drops=LIVE.drops.slice(0,sn.nd);G.prints=LIVE.prints.slice(0,sn.np);G.debris=LIVE.debris.slice(0,sn.nb);G.t=sn.t}
  const tc=camFor();if(REPLAY>=0&&G.dec>=0){const k=G.atk[G.dec];tc.x=k.x;tc.y=k.y}if(!CAM)CAM={x:tc.x,y:tc.y,z:tc.z};else{const zt=cl(tc.z*(1+.25*SW)*(REPLAY>=0?1.3:1),1.02,3.6);CAM.x+=(tc.x-CAM.x)*.14;CAM.y+=(tc.y-CAM.y)*.14;CAM.z+=(zt-CAM.z)*(FR<=HOLD?.04:.12)}
  if(G.atk.length>NA){const a=G.atk[G.atk.length-1];if(a.res!=='miss'&&a.res!=='glance')ZK=a.res==='crit'||a.brk?.1:.06;NA=G.atk.length}ZK*=.86;
  if(!LIVE){for(const a of G.an){const c=a.cond;if(a.lc!=null&&a.lc-c>=4&&!G.over)a.fl=3;if(G.pl!=null&&a.lc!=null&&a.lc-c>=1.2)GFX.hit(a,a.lc-c);a.lc=c;a.fl=(a.fl||0)-1}for(let i=0;i<2;i++){const c=hudA(i).cond;if(c<LASTC[i]-1)POP[i]=1;LASTC[i]=c;POP[i]*=.78;DISP[i]=c>=DISP[i]?c:DISP[i]+(c-DISP[i])*.07}}
- const cards=PH&&!PH.rp&&FR-PH.f0>=PH.lin;if(LIVE){NOFL=true;drawField(true);NOFL=false;Object.assign(G,LIVE)}else drawField(!cards);drawScale();
- HL.clearRect(0,0,LW,LH);drawHUD();
+ const cards=PH&&!PH.rp&&FR-PH.f0>=PH.lin;if(F3&&G.pl!=null&&menuShown())return;const D3=F3&&G.pl!=null&&!LIVE&&F3.draw({cards});if(D3);else if(LIVE){NOFL=true;drawField(true);NOFL=false;Object.assign(G,LIVE)}else drawField(!cards);if(!D3)drawScale();
+ HL.clearRect(0,0,LW,LH);drawHUD();if(D3)offArrow();
  if(FR<=(OPT.bh||HOLD)+8&&!window.__shotMode){const o=0,BH=OPT.bh||HOLD;HL.globalAlpha=FR<=BH?1:1-(FR-BH)/8;{HL.fillStyle='#070b0f';HL.fillRect(0,199-o,LW,46);HL.fillStyle=UI.gold;HL.fillRect(0,199-o,LW,1);HL.fillRect(0,244-o,LW,1);tx(OPT.hook||'WHO WINS?',135,204-o,PS(16),UI.gold,'center');tx(OPT.sub||'COMMENT YOUR PREDICTION',135,226-o,JR(20),UI.txt,'center')}HL.globalAlpha=1}
  if(cards)drawCards(FR-PH.f0-PH.lin);
- pixelize(HL,LW,LH,false);X.imageSmoothingEnabled=false;X.drawImage(FLc,0,0,W,H);X.drawImage(HLc,Math.round(13.5*W/LW),Math.round(6.6*W/LW),Math.round(W*.9),Math.round(H*.9))} // HUD drawn at full resolution, shrunk 90% only on the final canvas so no pixel column is lost
+ pixelize(HL,LW,LH,false);if(D3){X.imageSmoothingEnabled=true;X.drawImage(F3.canvas,0,0,W,H)}X.imageSmoothingEnabled=false;if(!D3)X.drawImage(FLc,0,0,W,H);X.drawImage(HLc,Math.round(13.5*W/LW),Math.round(6.6*W/LW),Math.round(W*.9),Math.round(H*.9))} // HUD drawn at full resolution, shrunk 90% only on the final canvas so no pixel column is lost
 /* ============ video frames (30 fps; 2 ticks each, 0.5 in slow motion) ============ */
 const quiet=()=>{const A=G.an[0],B=G.np>1?(foes(A).sort((p,q)=>dist(A,p)-dist(A,q))[0]||G.an[1]):G.an[1],calm=a=>a.st==='stalk'||a.st==='face'||a.st==='rest',last=G.atk.length?G.t-G.atk[G.atk.length-1].t:9,far=dist(A,B)>11&&!A.act&&!B.act&&!['bite','gore','stag'].includes(A.st)&&!['bite','gore','stag'].includes(B.st);return(calm(A)&&calm(B)||far)&&last>.8&&!G.fx.length};
 window.__init=(pair,seed,opt)=>{OPT=opt||{};newGame(pair,seed);let n=0;const Q=[];while(!G.over&&n++<1e5){Q[G.n]=quiet();step()}REM=new Array(Q.length+1).fill(0);for(let i=Q.length-1;i>=0;i--)REM[i]=Q[i]?REM[i+1]+1:0;
@@ -534,7 +542,7 @@ if(!window.__noauto){let seed=59,last=0,go=false;const start=()=>{try{window.__i
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 #menu button{transition:transform .08s,filter .08s}#menu button:active{transform:scale(.95);filter:brightness(1.25)}
 #menu .hunt{animation:glow 2.2s ease-in-out infinite}
-#menu .fb{display:flex;align-items:center;gap:6px;text-align:center}#menu .fb>span.t{flex:1}#menu .fb img{width:54px;image-rendering:pixelated;flex-shrink:0}
+#menu .fb{display:flex;align-items:center;gap:6px;text-align:center}#menu .fb>span.t{flex:1}#menu .fb img{width:60px;flex-shrink:0}
 #menu h1{animation:bob 3s ease-in-out infinite}
 .res{display:block;font-size:20px;margin:2px 0 6px;animation:slam .5s ease-out both}
 #list{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;max-width:340px}
@@ -567,11 +575,12 @@ function eggCanvas(k){const [c0,c1,c2,c3]=EGGC[k],cv=document.createElement('can
   g.save();g.translate(14,32);g.rotate(w);g.translate(0,-13);g.beginPath();g.ellipse(0,0,9,12,0,0,7);g.save();g.clip();g.fillStyle=c0;g.fillRect(-9,-12,18,24);g.fillStyle=c1;g.fillRect(3,-12,6,24);g.fillStyle=c3;g.fillRect(-6,-8,2,3);
   g.fillStyle=c2;for(let i=0;i<9;i++)g.fillRect(((i*29)%16)-8,((i*53)%22)-11,1+(i%3===0),1);g.restore();g.restore()},90);return cv}
 // fight list: each side's animal walking toward the other (top-down fight sprites, made once)
-function fightSprites(){const fr={};try{for(let i=0;i<F.length;i++){const f=F[i];window.__stage=null;window.__scars=null;window.__game(f[0],1,f[1],'easy');const G=window.__dbg();
+function fightSprites(){const fr={};try{if(window.__f3){const K={};for(let i=0;i<F.length;i++)F[i][0].split('-').forEach((k,j)=>{const A=K[k]||(K[k]=window.__f3.icons(k)),me=j===F[i][1];
+   fr[i+(me?'a':'b')]=A.map(c=>{if(me)return c.toDataURL();const m=document.createElement('canvas');m.width=c.width;m.height=c.height;const g=m.getContext('2d');g.translate(c.width,0);g.scale(-1,1);g.drawImage(c,0,0);return m.toDataURL()})})}else for(let i=0;i<F.length;i++){const f=F[i];window.__stage=null;window.__scars=null;window.__game(f[0],1,f[1],'easy');const G=window.__dbg();
    for(const sd of [0,1]){const me=sd===0?f[1]:1-f[1],a=G.an[me],sc=48/a.s.len;fr[i+(sd?'b':'a')]=[0,1,2,3].map(n=>window.__sheet(me,{w:60,h:36,sc,hd:sd?Math.PI:0,wk:n*.55,v:1,st:'stalk'}))}}}catch(x){console.warn(x);return}
  let n=0;setInterval(()=>{if(menuBusy())return;n++;for(const im of list.querySelectorAll('img[data-s]')){const f=fr[im.dataset.s];if(f)im.src=f[n%4]}},170);for(const im of list.querySelectorAll('img[data-s]')){const f=fr[im.dataset.s];if(f)im.src=f[0]}}
 /* the sprite sheets replace the running game: only while the menu shows, never in ?shot mode (it swapped every store shot to the last free fight) */
-function fsTry(){if(window.__shotMode)return;if(menu.offsetParent===null||menuBusy())return setTimeout(fsTry,500);fightSprites()}setTimeout(fsTry,400);
+let fsN=0;function fsTry(){if(window.__shotMode)return;if(!window.__f3&&!/[?&](2d|flat|chunky)\b/.test(location.search)&&fsN++<16)return setTimeout(fsTry,500);if(menuBusy())return setTimeout(fsTry,500);fightSprites()}setTimeout(fsTry,400);
 // buttons answer with a little tick; menu items rise in when the menu opens
 menu.addEventListener('pointerdown',e=>{if(e.target.closest('button')){audio();if(AC)tn(900,1300,.05,.05,'square')}});
 function menuIn(){let i=0;for(const c of [...menu.children,...OWN.children,...list.children]){c.style.animation='none';void c.offsetWidth;c.style.animation='rise .4s '+(Math.min(i++,14)*.035)+'s ease-out both'}}
@@ -826,7 +835,7 @@ drawSv();
 // fight counting. Counts always stay on the phone (ma_stats). They are sent only if the player said YES on the
 // ask-once stats prompt; then each event carries a random install id (ma_iid) so D1 return can be measured. No names, no account.
 const TRACK_URL='https://zlftmhkbaqpatrqkjrck.supabase.co/rest/v1/fight_events',TRACK_KEY='sb_publishable_GJstrVVR0S4orVMb7qZbvw_ozXxX-Mn'; // Supabase project mesozoic-arena: insert-only, nobody can read rows with this key
-const VER='0.5.1-beta';
+const VER='0.5.2-beta';
 const LS=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 function setConsent(yes){LSset('ma_consent',yes?'yes':'no');if(yes&&!LS('ma_iid'))LSset('ma_iid',(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12)));if(!yes)LSset('ma_iid',null)}
 function track(ev,props){let s={};try{s=JSON.parse(localStorage.getItem('ma_stats')||'{}')}catch(e){}s[ev]=(s[ev]||0)+1;if(props&&props.how){s.ends=s.ends||{};s.ends[props.how]=(s.ends[props.how]||0)+1}if(props&&props.rematch)s.rematch=(s.rematch||0)+1;try{localStorage.setItem('ma_stats',JSON.stringify(s))}catch(e){}
@@ -860,9 +869,11 @@ function recStop(label){if(!REC)return;const r=REC;REC=null;r.onstop=()=>{const 
    const a=document.createElement('a');a.href=URL.createObjectURL(CLIP);a.download=CLIP.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);b.textContent='CLIP SAVED'};
   shr.appendChild(b);shr.style.display='block'};try{r.stop()}catch(e){}}
 window.__clip=()=>CLIP;
-function begin(pair,side,name,seed,d,hunt){CS={pair,side,name,hunt,d};recStart();const r=ROLE[name];bite.textContent=r==='pred'?'BITE':r==='horn'?'GORE':'CLUB';run.textContent=r==='horn'?'CHARGE':'RUN';audio();if(hunt){window.__stage=stageOf(DN);window.__scars=DN.scars}else{window.__stage=null;window.__scars=null}window.__game(pair,seed,side,d);menu.style.display='none';go=true;try{track('fight_start',{pair,side,dif:d,hunt:hunt?1:0,rematch:Date.now()-(+localStorage.getItem('ma_last')||0)<60000})}catch(e){}}
+function begin(pair,side,name,seed,d,hunt){CS={pair,side,name,hunt,d};recStart();const r=ROLE[name];bite.textContent=r==='pred'?'BITE':r==='horn'?'GORE':'CLUB';run.textContent=r==='horn'?'CHARGE':'RUN';audio();if(hunt){window.__stage=stageOf(DN);window.__scars=DN.scars}else{window.__stage=null;window.__scars=null}menu.style.display='none';window.__game(pair,seed,side,d);go=true;try{track('fight_start',{pair,side,dif:d,hunt:hunt?1:0,rematch:Date.now()-(+localStorage.getItem('ma_last')||0)<60000})}catch(e){}}
 function start(i){const f=F[i];begin(f[0],f[1],f[2],1+Math.floor(Math.random()*120),dif,false)}
-const loop=t=>{requestAnimationFrame(loop);if(!go||t-last<32)return;last=t;kb();if(window.__frame()){go=false;const G=window.__dbg(),esc=G.how==='ESCAPED',so=G.how==='STAND-OFF',won=!esc&&!so&&G.winner===CS.side;let extra='';if(CS.hunt)extra=afterHunt(G,won,esc);{const m=document.getElementById('msg'),big=esc?'YOU GOT AWAY':so?'STAND-OFF':won?'YOU WIN':'YOU LOSE';m.innerHTML='<span class="res" style="color:'+(won||esc?'#e8c440':'#e07a5a')+'">'+big+'</span>'+G.how+' AT '+G.t.toFixed(1)+' S, '+CS.d.toUpperCase()+'. '+extra+(CS.hunt?'':' PICK A FIGHT:')}menu.style.display='flex';menuIn();menu.scrollTop=0;try{track('fight_end',{how:G.how,won,pair:CS.pair,side:CS.side,dif:CS.d,hunt:CS.hunt?1:0,t:+G.t.toFixed(1)});localStorage.setItem('ma_last',Date.now())}catch(e){}recStop('I played the '+CS.name.toLowerCase().replace(/^./,c=>c.toUpperCase())+' and '+(esc?'got away':so?'had a stand-off':won?'won':'lost')+' in '+G.t.toFixed(0)+' s.');if(REPIC){REPIC=false;setTimeout(()=>drawOwn(portrait()),60)}}};
+// thumb direction -> arena direction. The 3D camera turns, so "up" on the stick is always away from the camera.
+const SI={x:0,y:0};let SIw=0;function steer(){const m=SI.x||SI.y;if(!m&&!SIw)return;SIw=m;const f=window.__f3?window.__f3.yaw():-Math.PI/2,c=Math.cos(f),n=Math.sin(f);I.x=-n*SI.x-c*SI.y;I.y=c*SI.x-n*SI.y}window.__steer=(x,y)=>{SI.x=x;SI.y=y;steer()};
+const loop=t=>{requestAnimationFrame(loop);if(!go||t-last<32)return;last=t;kb();steer();if(window.__frame()){go=false;const G=window.__dbg(),esc=G.how==='ESCAPED',so=G.how==='STAND-OFF',won=!esc&&!so&&G.winner===CS.side;let extra='';if(CS.hunt)extra=afterHunt(G,won,esc);{const m=document.getElementById('msg'),big=esc?'YOU GOT AWAY':so?'STAND-OFF':won?'YOU WIN':'YOU LOSE';m.innerHTML='<span class="res" style="color:'+(won||esc?'#e8c440':'#e07a5a')+'">'+big+'</span>'+G.how+' AT '+G.t.toFixed(1)+' S, '+CS.d.toUpperCase()+'. '+extra+(CS.hunt?'':' PICK A FIGHT:')}menu.style.display='flex';menuIn();menu.scrollTop=0;try{track('fight_end',{how:G.how,won,pair:CS.pair,side:CS.side,dif:CS.d,hunt:CS.hunt?1:0,t:+G.t.toFixed(1)});localStorage.setItem('ma_last',Date.now())}catch(e){}recStop('I played the '+CS.name.toLowerCase().replace(/^./,c=>c.toUpperCase())+' and '+(esc?'got away':so?'had a stand-off':won?'won':'lost')+' in '+G.t.toFixed(0)+' s.');if(REPIC){REPIC=false;setTimeout(()=>drawOwn(portrait()),60)}}};
 requestAnimationFrame(loop);
 // sound: small WebAudio synth driven by sim events
 let AC=null,MS=null;function audio(){try{if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();MS=AC.createGain();MS.gain.value=.5;MS.connect(AC.destination)}AC.resume()}catch(e){}}
@@ -875,11 +886,11 @@ window.__onEV=(k,e)=>{if(!AC||!go&&k!=='slam'&&k!=='ui')return;
 // joystick
 const st=document.getElementById('stick'),base=document.getElementById('base'),knob=document.getElementById('knob');let id=null,ox=0,oy=0;const R=55;
 st.addEventListener('pointerdown',e=>{audio();id=e.pointerId;ox=e.clientX;oy=e.clientY;base.style.left=knob.style.left=ox+'px';base.style.top=knob.style.top=oy+'px';base.style.display=knob.style.display='block';st.setPointerCapture(id);e.preventDefault()});
-st.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;let dx=e.clientX-ox,dy=e.clientY-oy;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}knob.style.left=ox+dx+'px';knob.style.top=oy+dy+'px';I.x=dx/R;I.y=dy/R});
-const up=e=>{if(e.pointerId!==id)return;id=null;I.x=I.y=0;base.style.display=knob.style.display='none'};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
+st.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;let dx=e.clientX-ox,dy=e.clientY-oy;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}knob.style.left=ox+dx+'px';knob.style.top=oy+dy+'px';SI.x=dx/R;SI.y=dy/R});
+const up=e=>{if(e.pointerId!==id)return;id=null;SI.x=SI.y=0;base.style.display=knob.style.display='none'};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
 bite.addEventListener('pointerdown',e=>{I.bite=1;bite.classList.add('on');if(navigator.vibrate)navigator.vibrate(15);e.preventDefault()});bite.addEventListener('pointerup',()=>bite.classList.remove('on'));
 run.addEventListener('pointerdown',e=>{I.dash=1;I.dashTap=1;run.classList.add('on');run.setPointerCapture(e.pointerId);e.preventDefault()});const ru=()=>{I.dash=0;run.classList.remove('on')};run.addEventListener('pointerup',ru);run.addEventListener('pointercancel',ru);
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!keys[k]&&k==='shift')I.dashTap=1;keys[k]=1;if(e.key===' '){I.bite=1;e.preventDefault()}});addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
-function kb(){if(id!==null)return;const x=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),y=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);if(x||y||keys.__k){const d=Math.hypot(x,y)||1;I.x=x/d;I.y=y/d;keys.__k=x||y?1:0}if(keys.shift!==undefined&&!run.classList.contains('on'))I.dash=keys.shift?1:0}
+function kb(){if(id!==null)return;const x=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),y=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);if(x||y||keys.__k){const d=Math.hypot(x,y)||1;SI.x=x/d;SI.y=y/d;keys.__k=x||y?1:0}if(keys.shift!==undefined&&!run.classList.contains('on'))I.dash=keys.shift?1:0}
 document.addEventListener('gesturestart',e=>e.preventDefault());
 })()</script></body></html>
