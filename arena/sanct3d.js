@@ -241,7 +241,7 @@ export function mapScene(o) {
     lake.material.color.setHex(0x3d8fb0).lerp(new THREE.Color(0x5aa8c8), (Math.sin(t * 1.1) * .5 + .5) * .3); river.material.color.copy(lake.material.color);
     smoke.forEach((b, i) => { const u = (t * .12 + i / 6) % 1, k = .5 + 2 * u; b.position.set(12 + u * 7, 13.5 + u * 10, -4 - u * 2); b.scale.setScalar(k * Math.min(1, (1 - u) * 4)) });
     const r = renderer(MW, MH), g = out.getContext('2d');
-    if (!me.sh) { me.sh = 1; shadows(scene, sun, 70, 1024, [sea, surf]) } ghost(dinos, true); r.setClearColor(0x24607c, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
+    if (!me.sh) { me.sh = 1; shadows(scene, sun, 70, 1024, [sea, surf]) } r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (me.n = (me.n || 0) + 1) % 4 === 1; ghost(dinos, true); r.setClearColor(0x24607c, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
     env.visible = false; occ.traverse(q => { if (q.material) q.material.colorWrite = false }); ghost(dinos, false); const bg = scene.background; scene.background = null; r.setClearColor(0, 0); r.shadowMap.autoUpdate = false; r.render(scene, cam); r.shadowMap.autoUpdate = true; scene.background = bg;
     tx.clearRect(0, 0, MW, MH); tx.drawImage(r.domElement, 0, 0); const im = tx.getImageData(0, 0, MW, MH), d = im.data, m = new Uint8Array(MW * MH);
     for (let i = 0; i < MW * MH; i++) m[i] = d[i * 4 + 3] > 90 ? 1 : 0;

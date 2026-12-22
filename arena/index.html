@@ -567,7 +567,7 @@ F.forEach((f,i)=>{const b=document.createElement('button');b.className='fb';b.in
 const LIVE=new Set(),IO=new IntersectionObserver(es=>es.forEach(e=>e.target.__vis=e.isIntersecting));
 function live(cv,fn,ms){cv.__vis=false;IO.observe(cv);LIVE.add({cv,fn,ms,last:0,t0:0})}
 function menuBusy(){return menu.style.display==='none'||!!document.querySelector('#pangaea,#trip,#consent,#moment')}
-(function liveTick(ts){requestAnimationFrame(liveTick);if(menuBusy())return;for(const o of LIVE){if(!o.cv.isConnected){LIVE.delete(o);continue}if(!o.cv.__vis||ts-o.last<o.ms)continue;o.last=ts;if(!o.t0)o.t0=ts;try{o.fn((ts-o.t0)/1000)}catch(x){console.warn(x);LIVE.delete(o)}}})(0);
+(function liveTick(ts){requestAnimationFrame(liveTick);if(menuBusy())return;for(const o of LIVE){if(!o.cv.isConnected){LIVE.delete(o);continue}if(!o.cv.__vis||ts-o.last<(o.gap||o.ms))continue;o.last=ts;if(!o.t0)o.t0=ts;try{const w0=performance.now();o.fn((ts-o.t0)/1000);o.gap=Math.max(o.ms,4*(performance.now()-w0))}catch(x){console.warn(x);LIVE.delete(o)}}})(0);
 // a speckled pixel egg that rocks now and then, with a soft heartbeat glow
 function eggCanvas(k){const [c0,c1,c2,c3]=EGGC[k],cv=document.createElement('canvas');const flat=/[?&]2d/.test(location.search);cv.width=flat?28:84;cv.height=flat?36:108;cv.style.cssText='width:'+(flat?42:56)+'px;height:'+(flat?54:72)+'px;image-rendering:pixelated;flex-shrink:0';const g=cv.getContext('2d'),ph={trex:0,trike:1.3,anky:2.6}[k];
  live(cv,t=>{t+=ph;g.clearRect(0,0,28,36);const w=(t%4.2)<.6?Math.sin(t*28)*.16*(1-(t%4.2)/.6):0,hb=Math.max(0,Math.sin(t*2.4))**6;if(!flat){if(M3)M3.drawEgg(g,84,108,k,EGGC[k],w,hb);return}
@@ -608,7 +608,8 @@ MAPW.onclick=()=>{audio();if(DN)openSanct();else{const e=[...OWN.querySelectorAl
 function mapTick(ts){requestAnimationFrame(mapTick);if(!S3||menu.style.display==='none'||document.querySelector('#pangaea,#consent')||[...document.body.children].some(c=>c!==menu&&c.style&&/z-index: ?(5\d|6\d)/.test(c.style.cssText)))return;
  const k=DN?DN.key+stageOf(DN)+(DN.name||''):'none';if(k!==MAPK){MAPK=k;try{MAP=S3.mapScene({key:DN?DN.key:null,st:DN?stageOf(DN):0,name:DN?(DN.name||'YOURS'):''})}catch(x){console.warn(x);MAP=null;return}MCV.width=S3.MW;MCV.height=S3.MH;MAPW.style.display='block';MCAP.style.display='block';
   MCAP.innerHTML=DN?'Every fighter from the reels lives here. The gold flag is '+(DN.name||'your dinosaur')+'\'s plot. TAP THE MAP TO VISIT.':'Every fighter from the reels lives here. Hatch an egg and yours gets a plot too.'}
- if(!MAP||ts-mLast<80)return;mLast=ts;if(!mT0)mT0=ts;const t=(ts-mT0)/1000;MCV.getContext('2d').drawImage(MAP.frame(t),0,0);
+ if(!MAP||ts<mLast)return;if(!mT0)mT0=ts;const t=(ts-mT0)/1000;const w0=performance.now();MCV.getContext('2d').drawImage(MAP.frame(t),0,0);mLast=ts+Math.max(80,4*(performance.now()-w0)); // a slow phone gets fewer map frames, never a stuck menu
+
  let h='';const tag=(x,y,html,gold)=>'<div style="position:absolute;left:'+Math.max(26,Math.min(74,x/S3.MW*100))+'%;top:'+(y/S3.MH*100)+'%;transform:translate(-50%,-100%);white-space:nowrap;font-size:7px;line-height:1.5;padding:2px 4px;border:2px solid #1a1410;'+(gold?'background:#f2b62a;color:#2a1a10':'background:#f4ead0;color:#2a1a10')+'">'+html+'</div>';
  if(DN){const m=MAP.mine();h+=tag(m.x,m.y-4,m.t+' &#9660;',1)}const sp=MAP.spot(Math.floor(t/3.2));h+=tag(sp.x,sp.y,sp.t+'<br><span style="color:#6a5a40">'+sp.ep+'</span>'+(sp.by?' <span style="color:#b0401e">'+sp.by+'</span>':''));MLB.innerHTML=h}
 requestAnimationFrame(mapTick);
