@@ -3,8 +3,12 @@
 // Nothing here runs down or costs anything: it is a place to look at your animal between hunts.
 // sanctuaryScene(o) -> { frame(t) -> canvas, tap(), status(), labels(), events }
 import * as THREE from './model3d/three.module.min.js';
-import { theropod, pose, SPEC } from './model3d/dino3d.js';
-import { grow } from './moments3d.js';
+import * as CH from './model3d/dino3d.js';
+import * as RG from './model3d/rigged.js';
+import { grow, useRig } from './moments3d.js';
+// models: the reel engine's rigs (rigged.js) where one exists, the chunky set otherwise or with ?chunky
+const lib = k => useRig(k) ? RG : CH, theropod = k => lib(k).theropod(k), pose = (m, ...a) => (m.userData.rig ? RG : CH).pose(m, ...a);
+const SPEC = new Proxy({}, { get: (_, k) => lib(k).SPEC[k] });
 
 export const SW = 240, SH = 330;
 const GRAD = (() => { const d = new Uint8Array([80, 80, 80, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
@@ -99,8 +103,8 @@ export function sanctuaryScene(o) {
   const dinos = [dino, ...nbs.map(n => n.m)];
 
   // poses on top of pose(): head down (graze, drink), lying down (rest, sleep)
-  function headDown(m, k) { const j = m.userData.j; if (j.neck) j.neck.rotation.z -= (m.userData.S.quad ? .45 : 1.0) * k; if (j.head && !m.userData.S.quad) j.head.rotation.z -= .2 * k }
-  function lie(m, k, t) { const j = m.userData.j, Sx = m.userData.S; j.hips.position.y = Sx.hip * (1 - .62 * k) + Math.sin(t * 1.2) * .02 * k;
+  function headDown(m, k) { if (m.userData.rig) return RG.act(m, { graze: k }); const j = m.userData.j; if (j.neck) j.neck.rotation.z -= (m.userData.S.quad ? .45 : 1.0) * k; if (j.head && !m.userData.S.quad) j.head.rotation.z -= .2 * k }
+  function lie(m, k, t) { if (m.userData.rig) return RG.act(m, { lie: k }); const j = m.userData.j, Sx = m.userData.S; j.hips.position.y = Sx.hip * (1 - .62 * k) + Math.sin(t * 1.2) * .02 * k;
     if (j.legs) j.legs.forEach(Lg => { if (Lg.knee) Lg.knee.rotation.z -= 1.2 * k * (Lg.front ? -1 : 1); if (Lg.hip) Lg.hip.rotation.z += .5 * k * (Lg.front ? -1 : 1) });
     if (j.neck) j.neck.rotation.z -= .55 * k; if (j.tail) j.tail.forEach(s => s.rotation.z -= .02 * k) }
   const inPlot = (x, z) => Math.hypot(x, z) < P * .86 && Math.hypot(x - POND[0], z - POND[1]) > PR * 1.25;
@@ -130,7 +134,7 @@ export function sanctuaryScene(o) {
       if (me.s === 'drink') { headDown(dino, ss(me.k)); if (me.k >= 1) rips.forEach((q, i) => { if (t - q.t0 > 2.4 && (Math.floor(t * 1.3) % 3) === i) { q.t0 = t; const a = me.h, hx = me.x + Math.cos(a) * L * .45, hz = me.z - Math.sin(a) * L * .45; q.r.position.set(hx, .08, hz) } }) }
       if (me.s === 'rest' || me.s === 'sleep') lie(dino, ss(me.k), t);
       if (me.s === 'watch') { const n = nbs[0]; me.h = turn(me.h, face(n.x - me.x, n.z - me.z), .05) }
-      if (me.s === 'look') { const j = dino.userData.j; if (j.neck) j.neck.rotation.y = Math.sin(t * .7) * .35 }
+      if (me.s === 'look') { const j = dino.userData.j, lk = Math.sin(t * .7) * .35; if (dino.userData.rig) RG.act(dino, { look: lk * 1.6 }); else if (j.neck) j.neck.rotation.y = lk }
       if (me.T <= 0 && me.s !== 'sleep') next() }
     dino.position.set(me.x, 0, me.z); dino.rotation.y = me.h;
     // neighbours stroll along the far side of the fence, or sleep at night
@@ -184,7 +188,10 @@ const HOME = [ // key, x, z, name, episode, requested by (from the reels)
   ['trex', -30, 14, 'T. REX', 'EP 01', ''], ['trike', -8, 16, 'TRICERATOPS', 'EP 01', ''], ['allo', -32, -6, 'ALLOSAURUS', 'EP 02', '@nechmebytsvabe'], ['anky', -10, -6, 'ANKYLOSAURUS', 'EP 02', '@nechmebytsvabe'],
   ['spino', -28, -32, 'SPINOSAURUS', 'EP 04', '@mohamad_rizki01'], ['cerato', -6, -30, 'CERATOSAURUS', 'EP 04', '@mohamad_rizki01'], ['giga', 16, -20, 'GIGANOTOSAURUS', 'EP 05', '@gomezmiltonn'],
   ['carcharo', 30, -6, 'CARCHARODONTOSAURUS', 'EP 05', '@gomezmiltonn'], ['deinosuchus', -16, 37, 'DEINOSUCHUS', 'EP 06', '@cody_homerunner'], ['sucho', 8, 31, 'SUCHOMIMUS', 'EP 08', '@faxhecux750x'],
-  ['stego', 24, 14, 'STEGOSAURUS', 'EP 09', '@joaquinfernandez6311']];
+  ['stego', 24, 14, 'STEGOSAURUS', 'EP 09', '@joaquinfernandez6311'],
+  // newer reel fighters (rigged models only; the chunky set has none of them)
+  ['tyranno', 4, -14, 'TYRANNOTITAN', 'EP 07', '@gomezmiltonn'], ['acro', 24, 0, 'ACROCANTHOSAURUS', 'EP 07', '@gomezmiltonn'], ['anax', 6, 6, 'ALLOSAURUS ANAX', 'EP 09', '@joaquinfernandez6311'],
+  ['utah', -20, 26, 'UTAHRAPTOR', 'EP 10', '@cody_homerunner'], ['compy', 16, 22, 'COMPSOGNATHUS', 'EP 12', '@defa_554']];
 export function mapScene(o) {
   const { key, st, name } = o, PPM = 1.95, EL = 55 * Math.PI / 180, R0 = rng(5);
   const scene = new THREE.Scene(), env = new THREE.Group(), occ = new THREE.Group(); scene.add(env, occ); scene.background = new THREE.Color(0x24607c);
@@ -208,7 +215,7 @@ export function mapScene(o) {
   const flag = new THREE.Group(); flag.position.set(PL[0] - 4, 0, PL[1] - 4); occ.add(flag); { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, 9, 5), M(0xd8c8a0)); pole.position.y = 4.5; flag.add(pole) }
   const cloth = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, .2), M(0xf2b62a)); cloth.position.set(2, 7.6, 0); flag.add(cloth);
   // residents: wander around home in slow loops
-  const res = HOME.filter(h => SPEC[h[0]]).map((h, i) => { const m = theropod(h[0]); m.scale.setScalar(1.25); scene.add(m); return { h, m, a: R0() * 7, r: 3 + R0() * 4, sp: .05 + R0() * .05, dir: i % 2 ? 1 : -1, wk: 0, x: h[1], z: h[2], hd: 0, rest: 0 } });
+  const res = HOME.filter(h => SPEC[h[0]]).map((h, i) => { const m = theropod(h[0]); m.scale.setScalar(Math.max(1.25, 3 / SPEC[h[0]].len)); scene.add(m); return { h, m, a: R0() * 7, r: 3 + R0() * 4, sp: .05 + R0() * .05, dir: i % 2 ? 1 : -1, wk: 0, x: h[1], z: h[2], hd: 0, rest: 0 } });
   const mine = key ? theropod(key) : new THREE.Group(); if (key) { grow(mine, key, st); mine.scale.setScalar(Math.max(1.25, 4 / SPEC[key].len) * [.5, .65, .82, 1][st]) } scene.add(mine);
   const me = { a: 0, x: PL[0], z: PL[1], wk: 0 };
   const dinos = [...res.map(r => r.m), mine], out = document.createElement('canvas'); out.width = MW; out.height = MH;
@@ -216,10 +223,10 @@ export function mapScene(o) {
   let last = 0;
   function frame(t) { const dt = Math.min(.1, Math.max(0, t - last)); last = t;
     res.forEach(r => { if (r.rest > 0) { r.rest -= dt; pose(r.m, t + r.a, 'idle'); } else { r.a += r.dir * r.sp * dt * 6; const nx = r.h[1] + Math.cos(r.a) * r.r, nz = r.h[2] + Math.sin(r.a) * r.r * .8, d = Math.hypot(nx - r.x, nz - r.z);
-      r.hd = face(nx - r.x, nz - r.z); r.x = nx; r.z = nz; r.wk += d / 1.25; pose(r.m, t + r.a, 'walk', 0, 2, r.wk); if (R0() < dt * .08) r.rest = 2 + R0() * 4 }
+      r.hd = face(nx - r.x, nz - r.z); r.x = nx; r.z = nz; r.wk += d / 1.25; pose(r.m, t + r.a, 'walk', 0, dt > 0 ? d / dt / 1.25 : 0, r.wk); if (R0() < dt * .08) r.rest = 2 + R0() * 4 }
       r.m.position.set(r.x, .15, r.z); r.m.rotation.y = r.hd });
-    me.a += dt * .5; const mx = PL[0] + Math.cos(me.a) * 2.2, mz = PL[1] + Math.sin(me.a) * 1.6; mine.rotation.y = face(mx - me.x, mz - me.z); me.wk += Math.hypot(mx - me.x, mz - me.z) / mine.scale.x; me.x = mx; me.z = mz;
-    if (key) pose(mine, t, 'walk', 0, 1.2, me.wk); mine.position.set(me.x, .3, me.z);
+    me.a += dt * .5; const mx = PL[0] + Math.cos(me.a) * 2.2, mz = PL[1] + Math.sin(me.a) * 1.6; mine.rotation.y = face(mx - me.x, mz - me.z); const md = Math.hypot(mx - me.x, mz - me.z) / mine.scale.x; me.wk += md; me.x = mx; me.z = mz;
+    if (key) pose(mine, t, 'walk', 0, mine.userData.rig ? (dt > 0 ? md / dt : 0) : 1.2, me.wk); mine.position.set(me.x, .3, me.z);
     sway.forEach(s => { s.o.rotation.z = Math.sin(t * .8 + s.p) * .04 }); cloth.rotation.y = Math.sin(t * 2.4) * .25; cloth.scale.x = .85 + .15 * Math.sin(t * 3.1);
     seaM.color.setHex(0x2c6e8c).lerp(new THREE.Color(0x3a84a4), (Math.sin(t * .6) * .5 + .5) * .35); surf.scale.setScalar(1 + Math.sin(t * .9) * .012);
     lake.material.color.setHex(0x3d8fb0).lerp(new THREE.Color(0x5aa8c8), (Math.sin(t * 1.1) * .5 + .5) * .3); river.material.color.copy(lake.material.color);
@@ -260,7 +267,7 @@ export function portraitScene(o) {
     if (pend) { pend = false; act = 'call'; aT = 2.2; callAt = t }
     aU += .08; look += (((act === 'look') ? lookT : 0) - look) * .08;
     if (act === 'call') { const u = t - callAt; if (u < 1.3) pose(dino, t, 'wind', Math.min(1, u * 1.6), 0); else pose(dino, t, 'idle') } else pose(dino, t, 'idle', 0, 0);
-    const j = dino.userData.j; if (j.neck) { j.neck.rotation.y = look; if (act === 'sniff') j.neck.rotation.z -= (dino.userData.S.quad ? .4 : .9) * Math.min(1, aU) * (.8 + .2 * Math.sin(t * 3)) }
+    const j = dino.userData.j; if (dino.userData.rig) RG.act(dino, { look: look * 1.6, graze: act === 'sniff' ? .55 * Math.min(1, aU) : 0 }); else if (j.neck) { j.neck.rotation.y = look; if (act === 'sniff') j.neck.rotation.z -= (dino.userData.S.quad ? .4 : .9) * Math.min(1, aU) * (.8 + .2 * Math.sin(t * 3)) }
     dino.rotation.y = -Math.PI / 2 + .9 + Math.sin(t * .15) * .15;
     for (let i = 0; i < NT; i++) { const [x, z, h, p] = TT[i]; dm.position.set(x, 0, z); dm.scale.set(L / 4, h * L / 4, L / 4); dm.rotation.set(Math.sin(t * 1.6 + p + x) * .2, 0, Math.cos(t * 1.3 + p) * .12); dm.updateMatrix(); tufts.setMatrixAt(i, dm.matrix) } tufts.instanceMatrix.needsUpdate = true;
     sway.forEach(s => { s.o.rotation.z = Math.sin(t * .9 + s.p) * .05 });

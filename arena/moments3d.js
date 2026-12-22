@@ -2,7 +2,13 @@
 // Rendered small (180x320) with toon light and a 1 px outline around the dinosaur, then blown up as pixel art.
 // Each scene returns frame(t) -> canvas. The 2D overlay (text, sound, card) stays in index.html.
 import * as THREE from './model3d/three.module.min.js';
-import { theropod, pose, SPEC } from './model3d/dino3d.js';
+import * as CH from './model3d/dino3d.js';
+import * as RG from './model3d/rigged.js';
+// models: the reel engine's rigs (rigged.js, Domas 18 Dec "update the game with the newest models") where one exists; ?chunky keeps the old set
+const CHUNKY = typeof location !== 'undefined' && /[?&]chunky\b/.test(location.search);
+export const useRig = k => !CHUNKY && RG.has(k);
+const lib = k => useRig(k) ? RG : CH, theropod = k => lib(k).theropod(k), pose = (m, ...a) => (m.userData.rig ? RG : CH).pose(m, ...a);
+const SPEC = new Proxy({}, { get: (_, k) => lib(k).SPEC[k] });
 
 export const W = 180, H = 320;
 const GRAD = (() => { const d = new Uint8Array([80, 80, 80, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
@@ -17,6 +23,7 @@ const blob = (c, s, seg = [10, 7], mo) => { const m = new THREE.Mesh(new THREE.S
 // growth stage on the 3D model: young animals have bigger heads; horns, frill and club grow in
 const GF = [.45, .65, .85, 1];
 export function grow(root, key, st) {
+  if (root.userData.rig) return RG.grow(root, key, st);
   const j = root.userData.j, g = GF[st];
   if (j.head) j.head.scale.setScalar(1 + (1 - g) * .9);
   if (j.horns) j.horns.forEach(h => { h.scale.setScalar(Math.max(.15, g * g)); if (key === 'trike' && h.userData.rz == null) h.userData.rz = h.rotation.z; if (key === 'trike' && j.horns.indexOf(h) < 2) h.rotation.z = h.userData.rz + (1 - g) * .9 });
@@ -98,7 +105,7 @@ export function hatchScene(key, eggCols) {
       dino.visible = true; dino.userData.show = true; const s0 = dino.userData.s;
       if (u < .8) { const k = Math.min(1, u / .35); dino.scale.setScalar(s0 * (.65 + .35 * k)); dino.position.set(0, -.12 + .1 * k, 0); dino.rotation.y = -Math.PI / 2 + .5 + Math.sin(u * 30) * .25 * (1 - u); pose(dino, u, 'idle', 0, 0) }
       else if (u < 1.5) { dino.scale.setScalar(s0); dino.position.set(0, -.02, 0); const k = (u - .8) / .7; pose(dino, u, 'wind', Math.min(1, k * 2.2), 0); dino.rotation.y = -Math.PI / 2 + .5 }
-      else { const k = Math.min(1, (u - 1.5) / 1.2); dino.position.set(.05 * k, 0, .45 * k); dino.rotation.y = -Math.PI / 2 + .5 - .3 * k; if (k < 1) pose(dino, u, 'walk', 0, 1.2, (u - 1.5) * 1.2 * 1.6); else { pose(dino, u, 'idle', 0, 0); dino.rotation.y = -Math.PI / 2 + .2 + Math.sin(u * 1.3) * .25 } }
+      else { const k = Math.min(1, (u - 1.5) / 1.2); dino.position.set(.05 * k, 0, .45 * k); dino.rotation.y = -Math.PI / 2 + .5 - .3 * k; if (k < 1) pose(dino, u, 'walk', 0, dino.userData.rig ? .375 / s0 : 1.2, (u - 1.5) * 1.2 * 1.6); else { pose(dino, u, 'idle', 0, 0); dino.rotation.y = -Math.PI / 2 + .2 + Math.sin(u * 1.3) * .25 } }
       if (u < .2) white = 0 }
     render2(scene, cam, [dino], [bot], out, white); return out };
 }
