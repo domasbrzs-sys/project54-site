@@ -58,6 +58,21 @@ function ferns(env, R0, n, r0, r1, cols) { // fronds: flattened leaf blobs fanni
       for (let s = 0; s < 6; s++) { const lf = blob(cols[s % 2], [.07 * (1 - s / 8), .012, .16 * (1 - s / 7)], [5, 3]); lf.position.set(0, s * L / 6, 0); lf.rotation.x = s % 2 ? .3 : -.3; fr.add(lf) } f.add(fr) }
     f.scale.setScalar(.8 + R0() * .7); env.add(f) } }
 
+// ---------- small 3D pictures for the menu and the cards ----------
+const SC = new Map(), pic = (id, make) => { if (!SC.has(id)) SC.set(id, make()); return SC.get(id) };
+function stage3(L) { const s = new THREE.Scene(); s.add(new THREE.AmbientLight(0xffffff, .75)); const k = new THREE.DirectionalLight(0xfff0d0, 1.7); k.position.set(-3, 6, 5); s.add(k); const c = new THREE.OrthographicCamera(-L / 2, L / 2, L * H / W / 2, -L * H / W / 2, .01, 60); return { s, c } }
+// a speckled egg in a small twig nest, drawn into g (w x h); rot = rocking, glow = warm light from inside
+export function drawEgg(g, w, h, key, cols, rot, glow) {
+  const e = pic('egg' + key, () => { const { s, c } = stage3(1), R0 = rng(key.length * 17 + 5), egg = new THREE.Group(), body = blob(new THREE.Color(cols[0]), [.29, .38, .29], [20, 16]); body.position.y = .38; egg.add(body); s.add(egg);
+    for (let i = 0; i < 46; i++) { const a = R0() * 6.28, b = Math.acos(1 - 2 * R0()), q = blob(new THREE.Color(cols[i % 3 ? 2 : 1]), [.02 + R0() * .022, .02 + R0() * .015, .008], [6, 4]); q.position.set(Math.sin(b) * Math.cos(a) * .287, .38 + Math.cos(b) * .377, Math.sin(b) * Math.sin(a) * .287); q.lookAt(q.position.x * 2, q.position.y + (q.position.y - .38) * .6, q.position.z * 2); egg.add(q) }
+    for (let i = 0; i < 80; i++) { const a = R0() * 6.28, d = .3 + R0() * .13, t = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .2 + R0() * .16, 4), M([0x7a5a34, 0x9a7448, 0x5e4426, 0x4a361e][i % 4])); t.position.set(Math.cos(a) * d, .02 + R0() * .12, Math.sin(a) * d); t.rotation.set(R0() * .6 - .3, -a + R0() - .5, 1.57 + R0() * .5 - .25, 'YXZ'); t.rotation.y = -a + Math.PI / 2 + R0() * .7 - .35; s.add(t) }
+    c.position.set(0, 2.4, 4); c.lookAt(0, .33, 0); return { s, c, egg, body } });
+  e.egg.rotation.z = rot; e.body.material.emissive.setHex(0xffb040).multiplyScalar(glow * .28); const r = renderer(); r.setClearColor(0, 0); r.render(e.s, e.c); const v = W * h / w; g.clearRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.drawImage(r.domElement, 0, (H - v) / 2, W, v, 0, 0, w, h) }
+// a side view of the animal at one growth stage, w x h, body length filling the width; col = flat silhouette colour for stages still to come
+export function sidePic(key, st, w, h, col) {
+  const { s, c } = stage3(1.12), m = model(key, st, 1); m.rotation.y = -.35; s.add(m); pose(m, .3, 'idle', 0, 0); m.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(m), y = (b.min.y + b.max.y) / 2, x = (b.min.x + b.max.x) / 2; c.position.set(x, y + .5, 3); c.lookAt(x, y, 0);
+  const r = renderer(); r.setClearColor(0, 0); r.render(s, c); const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'), v = W * h / w; g.drawImage(r.domElement, 0, (H - v) / 2, W, v, 0, 0, w, h); if (col) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, w, h) } return o }
+
 // ---------- hatch ----------
 export function hatchScene(key, eggCols) {
   const [c0, c1, c2] = eggCols.map(c => new THREE.Color(c)), R0 = rng(7);

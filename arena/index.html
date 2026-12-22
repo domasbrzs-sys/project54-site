@@ -452,7 +452,7 @@ function hudA(i){if(i===0||G.np===1)return G.an[i];const P=G.an.filter(x=>x.side
 const INJ=[['frac','LEG'],['jaw','JAW'],['ribs','RIBS']];
 function hudC(g,a,i,x0,y0){const c=a.s.col;g.fillStyle=UI.pan;g.fillRect(x0,y0,121,40);g.fillStyle=c;g.fillRect(x0,y0,121,2);
  tx(a.s.disp,x0+4,y0+5,PS(8),c);const st=status(a);tx(st,x0+4,y0+13,JR(10),G.over?(a.side===G.winner?UI.gold:UI.red):a.st==='stag'||a.st==='flee'?UI.red:UI.mut);
- hbar(x0+4,y0+23,113,Math.max(0,hp(a)),DISP[i],POP[i]>.5?'#ffffff':c);g.fillStyle=UI.stam;g.fillRect(x0+4,y0+27,Math.round(113*a.en),2);
+ const pic=F3&&F3.icons(a.key)[0],BW=pic?74:113;hbar(x0+4,y0+23,BW,Math.max(0,hp(a)),DISP[i],POP[i]>.5?'#ffffff':c);g.fillStyle=UI.stam;g.fillRect(x0+4,y0+27,Math.round(BW*a.en),2);if(pic){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.globalAlpha=a.down?.45:1;if(i){g.translate(x0+119,y0+13);g.scale(-1,1)}else g.translate(x0+80,y0+13);g.drawImage(pic,0,0,39,25);g.restore()}
  const tags=[];if(!a.pack){for(const[k,t]of INJ)if(a[k])tags.push(t);if(a.brk.lhorn||a.brk.rhorn)tags.push('HORN');if(a.brk.tail)tags.push('TAIL');if(a.brk.club)tags.push('CLUB');if(a.bleed>.5&&!G.over&&Math.floor(FR/8)%3)tags.push('BLEEDING')}
  let tx0=x0+4;for(const t of tags){tx(t,tx0,y0+30,JR(10),UI.red);tx0+=tw(t,JR(10))+5}}
 function drawHUD(){const g=HL,A=G.an[0],B=hudA(1),intro=FR<=HOLD,tt=Math.floor(G.t),clk=`${Math.floor(tt/60)}:${String(tt%60).padStart(2,'0')}`;
@@ -569,8 +569,8 @@ function live(cv,fn,ms){cv.__vis=false;IO.observe(cv);LIVE.add({cv,fn,ms,last:0,
 function menuBusy(){return menu.style.display==='none'||!!document.querySelector('#pangaea,#trip,#consent,#moment')}
 (function liveTick(ts){requestAnimationFrame(liveTick);if(menuBusy())return;for(const o of LIVE){if(!o.cv.isConnected){LIVE.delete(o);continue}if(!o.cv.__vis||ts-o.last<o.ms)continue;o.last=ts;if(!o.t0)o.t0=ts;try{o.fn((ts-o.t0)/1000)}catch(x){console.warn(x);LIVE.delete(o)}}})(0);
 // a speckled pixel egg that rocks now and then, with a soft heartbeat glow
-function eggCanvas(k){const [c0,c1,c2,c3]=EGGC[k],cv=document.createElement('canvas');cv.width=28;cv.height=36;cv.style.cssText='width:42px;height:54px;image-rendering:pixelated;flex-shrink:0';const g=cv.getContext('2d'),ph={trex:0,trike:1.3,anky:2.6}[k];
- live(cv,t=>{t+=ph;g.clearRect(0,0,28,36);const w=(t%4.2)<.6?Math.sin(t*28)*.16*(1-(t%4.2)/.6):0,hb=Math.max(0,Math.sin(t*2.4))**6;
+function eggCanvas(k){const [c0,c1,c2,c3]=EGGC[k],cv=document.createElement('canvas');const flat=/[?&]2d/.test(location.search);cv.width=flat?28:84;cv.height=flat?36:108;cv.style.cssText='width:'+(flat?42:56)+'px;height:'+(flat?54:72)+'px;image-rendering:pixelated;flex-shrink:0';const g=cv.getContext('2d'),ph={trex:0,trike:1.3,anky:2.6}[k];
+ live(cv,t=>{t+=ph;g.clearRect(0,0,28,36);const w=(t%4.2)<.6?Math.sin(t*28)*.16*(1-(t%4.2)/.6):0,hb=Math.max(0,Math.sin(t*2.4))**6;if(!flat){if(M3)M3.drawEgg(g,84,108,k,EGGC[k],w,hb);return}
   g.fillStyle='rgba(255,220,140,'+(.18*hb)+')';g.beginPath();g.ellipse(14,19,13,16,0,0,7);g.fill();g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(14,33,8,2,0,0,7);g.fill();
   g.save();g.translate(14,32);g.rotate(w);g.translate(0,-13);g.beginPath();g.ellipse(0,0,9,12,0,0,7);g.save();g.clip();g.fillStyle=c0;g.fillRect(-9,-12,18,24);g.fillStyle=c1;g.fillRect(3,-12,6,24);g.fillStyle=c3;g.fillRect(-6,-8,2,3);
   g.fillStyle=c2;for(let i=0;i<9;i++)g.fillRect(((i*29)%16)-8,((i*53)%22)-11,1+(i%3===0),1);g.restore();g.restore()},90);return cv}
@@ -609,10 +609,10 @@ function mapTick(ts){requestAnimationFrame(mapTick);if(!S3||menu.style.display==
  const k=DN?DN.key+stageOf(DN)+(DN.name||''):'none';if(k!==MAPK){MAPK=k;try{MAP=S3.mapScene({key:DN?DN.key:null,st:DN?stageOf(DN):0,name:DN?(DN.name||'YOURS'):''})}catch(x){console.warn(x);MAP=null;return}MCV.width=S3.MW;MCV.height=S3.MH;MAPW.style.display='block';MCAP.style.display='block';
   MCAP.innerHTML=DN?'Every fighter from the reels lives here. The gold flag is '+(DN.name||'your dinosaur')+'\'s plot. TAP THE MAP TO VISIT.':'Every fighter from the reels lives here. Hatch an egg and yours gets a plot too.'}
  if(!MAP||ts-mLast<80)return;mLast=ts;if(!mT0)mT0=ts;const t=(ts-mT0)/1000;MCV.getContext('2d').drawImage(MAP.frame(t),0,0);
- let h='';const tag=(x,y,html,gold)=>'<div style="position:absolute;left:'+(x/S3.MW*100)+'%;top:'+(y/S3.MH*100)+'%;transform:translate(-50%,-100%);white-space:nowrap;font-size:7px;line-height:1.5;padding:2px 4px;border:2px solid #1a1410;'+(gold?'background:#f2b62a;color:#2a1a10':'background:#f4ead0;color:#2a1a10')+'">'+html+'</div>';
+ let h='';const tag=(x,y,html,gold)=>'<div style="position:absolute;left:'+Math.max(26,Math.min(74,x/S3.MW*100))+'%;top:'+(y/S3.MH*100)+'%;transform:translate(-50%,-100%);white-space:nowrap;font-size:7px;line-height:1.5;padding:2px 4px;border:2px solid #1a1410;'+(gold?'background:#f2b62a;color:#2a1a10':'background:#f4ead0;color:#2a1a10')+'">'+html+'</div>';
  if(DN){const m=MAP.mine();h+=tag(m.x,m.y-4,m.t+' &#9660;',1)}const sp=MAP.spot(Math.floor(t/3.2));h+=tag(sp.x,sp.y,sp.t+'<br><span style="color:#6a5a40">'+sp.ep+'</span>'+(sp.by?' <span style="color:#b0401e">'+sp.by+'</span>':''));MLB.innerHTML=h}
 requestAnimationFrame(mapTick);
-function portrait(){try{const e=EGG[DN.key];window.__stage=stageOf(DN);window.__scars=DN.scars;window.__game(e.pair,1,e.side,'easy');const st=stageOf(DN);const ln=window.__dbg().an[e.side].s.len;return window.__sheet(e.side,{w:180,h:90,sc:[.72,.82,.92,1][st]*(DN.key==='trex'?128:104)/ln,hd:0})}catch(err){return null}}
+function portrait(){if(!/[?&]2d/.test(location.search)&&!(window.__no3d))return'';try{const e=EGG[DN.key];window.__stage=stageOf(DN);window.__scars=DN.scars;window.__game(e.pair,1,e.side,'easy');const st=stageOf(DN);const ln=window.__dbg().an[e.side].s.len;return window.__sheet(e.side,{w:180,h:90,sc:[.72,.82,.92,1][st]*(DN.key==='trex'?128:104)/ln,hd:0})}catch(err){return null}}
 let PIC=null,REPIC=false;function drawOwn(pic){PIC=pic;OWN.innerHTML='';const p=t=>{const x=document.createElement('p');x.innerHTML=t;OWN.appendChild(x);return x};
  if(!DN){p('<span style="color:#e8c440;font-size:10px">CHOOSE YOUR FIRST DINOSAUR</span>');p('Pick one egg. You raise what hatches by taking it on one hunt a day. It grows over about two weeks of play. No timers, nothing to buy, and it never dies.');
   for(const k in EGG){const e=EGG[k],b=document.createElement('button');b.className='fb';b.innerHTML='<span class="t">'+e.name+' EGG<br><span style="font-size:8px;color:#bfb49a">'+e.line+'</span></span>';b.prepend(eggCanvas(k));b.onclick=()=>{DN={key:k,born:today(),days:[],hunts:0,wins:0,scars:[]};saveDN();try{track('hatch',{key:k})}catch(err){}audio();drawOwn(portrait());hatchMoment()};OWN.appendChild(b)}
@@ -622,6 +622,7 @@ let PIC=null,REPIC=false;function drawOwn(pic){PIC=pic;OWN.innerHTML='';const p=
  if(S3&&M3){try{const sc=S3.portraitScene({key:DN.key,st,len:GLEN[DN.key][st]}),cv=document.createElement('canvas');cv.width=S3.PW;cv.height=S3.PHT;cv.title='Tap to call';
    cv.style.cssText='width:300px;max-width:86vw;image-rendering:pixelated;border:3px solid #c9a227;border-radius:10px;cursor:pointer;display:block';const g=cv.getContext('2d'),PI2=[[900,1700],[650,1200],[380,760],[150,320]][st];let ne=0;
    cv.onclick=()=>{audio();sc.poke()};live(cv,t=>{g.drawImage(sc.frame(t),0,0);while(ne<sc.events.length){ne++;if(AC)sfx(()=>{tn(PI2[0],PI2[1],.45,.08,'sawtooth');tn(PI2[0]*.5,PI2[1]*.4,.6,.06,'triangle')})}},70);OWN.appendChild(cv);pic=null}catch(x){console.warn(x)}}
+ if(pic===''){const d=document.createElement('div');d.style.cssText='width:300px;max-width:86vw;aspect-ratio:2;background:#121a16;border:3px solid #c9a227;border-radius:10px;box-sizing:content-box';OWN.appendChild(d)} // the 3D portrait takes this place a moment later
  if(pic){const im=document.createElement('img');im.src=pic;im.style.cssText='width:300px;max-width:86vw;image-rendering:pixelated;background:#2a3a22;border:3px solid #c9a227;border-radius:10px';OWN.appendChild(im)}
  p(STAGES[st]+' &middot; HUNT DAYS '+n+(st<3?' &middot; NEXT STAGE IN '+(STEND[st]+1-n)+(STEND[st]+1-n===1?' DAY':' DAYS'):'')+'<br>HUNTS '+DN.hunts+' &middot; WINS '+DN.wins+(DN.scars.length?' &middot; SCARS '+DN.scars.length:''));
  const b=document.createElement('button');b.style.borderColor='#e8c440';if(!done)b.className='hunt';b.innerHTML=(done?'HUNT AGAIN':'TODAY\'S HUNT')+'<br><span style="font-size:8px;color:#bfb49a">'+(done?'Already counted today. Practice hunt, same prey.':'VS '+e.prey+'. Counts toward growing up.')+'</span>';
@@ -636,7 +637,7 @@ const GLEN={trex:[1.1,4.5,8,12.3],trike:[0.8,3,5.5,8.5],anky:[0.7,2.5,4.5,7]}; /
 const NAMES5={trex:['RUSTY','SCAR','BRUNO','ROXY','TITAN'],trike:['TANK','HORNET','DOT','BRUTUS','MOSS'],anky:['BOULDER','PEBBLE','CLUBBY','KNOX','ROCKY']};
 const EGGC={trex:['#c9a57a','#9a7650','#5a4028','#e8cfa8'],trike:['#a7b58f','#77866a','#46523a','#d2dcc0'],anky:['#dccb9c','#b09a66','#6e5e38','#f0e4c0']};
 const MW=180,MH=320;
-let M3=null,S3=null;if(!/[?&]2d/.test(location.search)){import('./moments3d.js').then(m=>{if(m.available())M3=m}).catch(e=>console.warn('3D moments off:',e));import('./sanct3d.js').then(m=>{S3=m;if(DN&&M3)drawOwn(PIC)}).catch(e=>console.warn('3D sanctuary off:',e))}window.__m3=()=>!!M3;
+let M3=null,S3=null;if(!/[?&]2d/.test(location.search)){Promise.all([import('./moments3d.js'),import('./sanct3d.js')]).then(([m,s])=>{if(!m.available())throw Error('no WebGL');M3=m;S3=s;if(DN)drawOwn('')}).catch(e=>{console.warn('3D menu off:',e);window.__no3d=1;if(DN)drawOwn(portrait())})}window.__m3=()=>!!M3;
 
 // pre-rendered frames of your dinosaur at a stage: idle looks, walk cycle, roar. Lpx = body length in screen px.
 function frames(st,Lpx){const e=EGG[DN.key];window.__stage=st;window.__scars=st?DN.scars:[];window.__game(e.pair,1,e.side,'easy');const ln=window.__dbg().an[e.side].s.len,sc=Lpx/ln,w=Math.ceil(Lpx*1.5),h=Math.ceil(Lpx*1.5);
@@ -647,8 +648,8 @@ function silh(im,col){const c=document.createElement('canvas');c.width=im.width|
 function growthPath(cur){// 4 side-view sprites at true relative size; past/current in colour, future as silhouettes
  const box=document.createElement('div');box.style.cssText='display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:2px 0';const e=EGG[DN.key];
  for(let s=0;s<4;s++){const L=Math.max(14,Math.round(70*GLEN[DN.key][s]/GLEN[DN.key][3]));window.__stage=s;window.__scars=[];window.__game(e.pair,1,e.side,'easy');const ln=window.__dbg().an[e.side].s.len;
-  const u=window.__sheet(e.side,{w:Math.ceil(L*1.3),h:Math.ceil(L*.7),sc:L/ln,hd:0});const col=document.createElement('div');col.style.cssText='display:flex;flex-direction:column;align-items:center;gap:2px';
-  const im=new Image();im.style.cssText='image-rendering:pixelated;width:'+Math.ceil(L*1.3)+'px';im.onload=()=>{if(s>cur){im.onload=null;im.src=silh(im,'#2c3a2a').toDataURL()}};im.src=u;
+  const pw=Math.ceil(L*1.3),ph=Math.ceil(L*.8),u=M3?M3.sidePic(DN.key,s,pw*2,ph*2,s>cur?'#2c3a2a':'').toDataURL():window.__sheet(e.side,{w:pw,h:Math.ceil(L*.7),sc:L/ln,hd:0});const col=document.createElement('div');col.style.cssText='display:flex;flex-direction:column;align-items:center;gap:2px';
+  const im=new Image();im.style.cssText='image-rendering:pixelated;width:'+Math.ceil(L*1.3)+'px';im.onload=()=>{if(s>cur&&!M3){im.onload=null;im.src=silh(im,'#2c3a2a').toDataURL()}};im.src=u;
   const t=document.createElement('span');t.style.cssText='font-size:6px;color:'+(s===cur?'#e8c440':s<cur?'#bfb49a':'#55604f');t.textContent=STAGES[s];col.append(im,t);box.appendChild(col)}
  window.__stage=stageOf(DN);window.__scars=DN.scars;return box}
 function scene(o){// shared full-screen shell: pixel canvas on top, card below
@@ -835,7 +836,7 @@ drawSv();
 // fight counting. Counts always stay on the phone (ma_stats). They are sent only if the player said YES on the
 // ask-once stats prompt; then each event carries a random install id (ma_iid) so D1 return can be measured. No names, no account.
 const TRACK_URL='https://zlftmhkbaqpatrqkjrck.supabase.co/rest/v1/fight_events',TRACK_KEY='sb_publishable_GJstrVVR0S4orVMb7qZbvw_ozXxX-Mn'; // Supabase project mesozoic-arena: insert-only, nobody can read rows with this key
-const VER='0.5.3-beta';
+const VER='0.5.4-beta';
 const LS=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 function setConsent(yes){LSset('ma_consent',yes?'yes':'no');if(yes&&!LS('ma_iid'))LSset('ma_iid',(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12)));if(!yes)LSset('ma_iid',null)}
 function track(ev,props){let s={};try{s=JSON.parse(localStorage.getItem('ma_stats')||'{}')}catch(e){}s[ev]=(s[ev]||0)+1;if(props&&props.how){s.ends=s.ends||{};s.ends[props.how]=(s.ends[props.how]||0)+1}if(props&&props.rematch)s.rematch=(s.rematch||0)+1;try{localStorage.setItem('ma_stats',JSON.stringify(s))}catch(e){}
