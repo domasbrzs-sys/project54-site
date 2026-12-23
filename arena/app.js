@@ -2,7 +2,7 @@
 // Flow: choose a first dinosaur -> it hatches -> home -> pick an opponent -> it walks into the arena -> fight -> result.
 // Hunts grow the dinosaur and earn research; research hatches new species in the dinosaur tree. PANGAEA is its own screen.
 (() => {
-const VER = '0.7.0-beta';
+const VER = '0.7.1-beta';
 const $ = id => document.getElementById(id), menu = $('menu'), HUD = $('c'), bite = $('bite'), run = $('run'), I = window.__inp;
 const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x };
 const button = (text, fn, cls) => { const b = el('button', cls, text); b.onclick = fn; return b };
@@ -119,15 +119,34 @@ function node(k) { if (!DINO[k]) { const b = button('', () => {}, 'node soon'); 
   return b }
 
 // 5. Pangaea: the whole island on its own screen
-function pangaea() { const s = screen('pangaea', el('div')), t = el('div', 'isl'), lay = el('div'); s.style.cssText = 'position:relative;height:100%;overflow:hidden'; menu.style.background = '#2c6e8c';
-  t.append(el('h1', '', 'Pangaea'), el('p', '', 'The island where every dinosaur lives between hunts. The orange flag marks your land. Tap an animal to see who it is.'), button('Back', () => { menu.style.background = ''; home() })); s.append(lay, t);
-  look(null); let M = null, sel = null, tSel = 0; ready.then(() => { if (!PG || menu.dataset.s !== 'pangaea') return; M = PG.mapScene({ mine: Object.values(ALL).map(d => ({ key: d.key, st: stageOf(d), name: nameOf(d) })) }); menu.style.background = 'none'; const hits = M.labels().others.map((q, i) => { const b = button('', () => { sel = i; tSel = 0 }, 'hit'); b.setAttribute('aria-label', q.t); lay.append(b); return b }), mine = M.labels().mine.map(q => { const l = el('div', 'lab mine', q.t); lay.append(l); return l }), tip = el('div', 'lab'); lay.append(tip);
-    const put = (e, q) => { e.style.left = clamp(q.x * 100, 8, 92) + '%'; e.style.top = q.y * 100 + '%' };
-    look(t => { paint(M.frame(t)); const L = M.labels(); L.others.forEach((q, i) => put(hits[i], q)); L.mine.forEach((q, i) => put(mine[i], { x: q.x, y: q.y - i * .045 })); if (sel != null && !tSel) tSel = t; const i = sel != null && t - tSel < 5 ? sel : Math.floor(t / 3.2) * 5 % L.others.length, q = L.others[i]; if (sel != null && t - tSel >= 5) sel = null; const h = q.t + (q.by ? '<br><small>asked for by ' + q.by + '</small>' : ''); if (tip.innerHTML !== h) tip.innerHTML = h; put(tip, q) }) }) }
+function pangaea() { const s = screen('pangaea', el('div')), t = el('div', 'isl'), lay = el('div'), info = el('div', 'who'); s.style.cssText = 'position:relative;height:100%;overflow:hidden'; menu.style.background = '#13455e';
+  let M = null, sel = null; const whole = () => { sel = null; tell() }, back = button('Back', () => { menu.style.background = ''; home() }), all = button('Whole island', whole), next = button('Next animal', () => { const n = M.labels().others.length; visit(sel == null || sel < 0 ? 0 : (sel + 1) % n) }), row = el('div', 'row');
+  row.append(next, all, back); t.append(info, row); s.append(lay, t);
+  // sel: null = whole island, i = resident i, -1 - i = your own animal i (as in pangaea.js)
+  function visit(i) { sel = i; tell() }
+  function tell() { all.style.display = sel == null ? 'none' : ''; back.style.display = sel == null ? '' : 'none'; const L = M && sel != null && M.labels(), q = L && (sel < 0 ? L.mine[-1 - sel] : L.others[sel]);
+    info.innerHTML = !q ? '<h1>Pangaea</h1><p>The island where every dinosaur lives between hunts. The orange flag marks your land. Tap an animal to visit it.</p>'
+      : sel < 0 ? '<h1>' + q.t + '</h1><p>' + DINO[q.key].name + ', ' + STAGES[stageOf(ALL[q.key])].toLowerCase() + '. Lives on your land, next to the nest.</p>'
+      : '<h1>' + q.t + '</h1><p>About ' + (q.len < 2 ? q.len.toFixed(1) : Math.round(q.len)) + ' m long as an adult. Its fossils are found in ' + q.from + '.</p>' + (q.by ? '<p>Asked for by ' + q.by + '.</p>' : '') }
+  tell(); next.style.display = 'none';
+  look(null); ready.then(() => { if (!PG || menu.dataset.s !== 'pangaea') return; M = PG.mapScene({ mine: Object.values(ALL).map(d => ({ key: d.key, st: stageOf(d), name: nameOf(d) })) }); menu.style.background = 'none'; next.style.display = '';
+    lay.className = 'sea'; lay.onclick = e => { if (e.target === lay) whole() };
+    const spot = (q, i) => { const b = button('', () => visit(i), 'hit'); b.setAttribute('aria-label', q.t); lay.append(b); return b }, L0 = M.labels(), hits = L0.others.map((q, i) => spot(q, i)), own = L0.mine.map((q, i) => spot(q, -1 - i)), mine = L0.mine.map(q => { const l = el('div', 'lab mine', q.t); lay.append(l); return l }), tip = el('div', 'lab'); lay.append(tip);
+    const put = (e, q) => { const on = q.x > -.05 && q.x < 1.05 && q.y > -.05 && q.y < 1.1; e.style.display = on ? '' : 'none'; if (on) { e.style.left = clamp(q.x * 100, 8, 92) + '%'; e.style.top = q.y * 100 + '%' } };
+    look(t => { paint(M.frame(t, sel)); const L = M.labels(); L.others.forEach((q, i) => put(hits[i], q)); L.mine.forEach((q, i) => { put(own[i], q); put(mine[i], { x: q.x, y: sel == null ? q.y - i * .045 : q.y }) });
+      // on the whole island one name at a time; up close the panel says who it is
+      tip.style.display = sel == null ? '' : 'none'; if (sel != null) return; const q = L.others[Math.floor(t / 3.2) * 5 % L.others.length]; if (tip.innerHTML !== q.t) tip.innerHTML = q.t; put(tip, q) }) }) }
 
 // 6. settings: codes, save code, stats, links
-function settings() { const s = screen('settings', el('div', 'page')), top = el('div', 'top'), c = el('div', 'form'); look(null); top.append(button('Back', home), el('h2', '', 'Settings')); s.append(top, c); drawCodes(c); drawSave(c); drawFoot(c);
+function settings() { const s = screen('settings', el('div', 'page')), top = el('div', 'top'), c = el('div', 'form'); look(null); top.append(button('Back', home), el('h2', '', 'Settings')); s.append(top, c); drawCodes(c); drawSave(c); drawFoot(c); c.append(button('Test the speed on this device', speed, 'link'));
   let sure = 0; const b = button('Start over', () => { if (!sure++) { b.textContent = 'Erase all dinosaurs and research? Tap again'; return } for (const k of ['ma_dino', 'ma_dinos', 'ma_rp', 'ma_seen']) LSset(k, null); location.reload() }, 'link'); c.append(b) }
+
+// speed test: a fight nobody plays and a flight over Pangaea, drawn as fast as the device can. Nothing is saved or counted.
+function speed() { if (go || !window.__f3 || !PG) return; look(null); const [pair, side] = matchup('trex', 'trike'), keep = [window.__stage, window.__foeStage, window.__myName], res = []; window.__stage = window.__foeStage = 3; window.__myName = 'Speed test'; menu.style.display = 'none';
+  const run = (name, s, draw, then) => { const d = []; let t0 = 0, tl = 0; requestAnimationFrame(function f(t) { if (!t0) t0 = tl = t; else if (t - t0 > 1500) d.push(t - tl); /* the first moments load skins and shadows */ tl = t; draw((t - t0) / 1000); if (t - t0 < s * 1000) return requestAnimationFrame(f); d.sort((a, b) => a - b); const at = q => d[Math.min(d.length - 1, d.length * q | 0)] || 0; res.push({ name, fps: 1000 / (at(.5) || 1e3), slow: at(.95), n: d.length }); then() }) };
+  window.__game(pair, 7, side, 'easy'); run('Fight', 9, () => { if (window.__dbg().over) window.__game(pair, 8, side, 'easy'); window.__frame() }, () => { const fi = window.__f3.info(), size = window.__f3.canvas.width + ' x ' + window.__f3.canvas.height, M = PG.mapScene({ mine: [] }); [window.__stage, window.__foeStage, window.__myName] = keep; stage.style.display = 'none';
+    run('Pangaea', 8, t => paint(M.frame(t, t < 4 ? null : 0)), () => { const s = screen('speed', el('div', 'page')), top = el('div', 'top'); let gpu = ''; try { const gl = window.__f3.canvas.getContext('webgl2'); gpu = gl.getParameter(gl.RENDERER) } catch (e) {} top.append(button('Back', home), el('h2', '', 'Speed on this device')); s.append(top, el('p', '', 'The game needs 30 pictures a second to look smooth.'));
+      for (const r of res) s.append(el('p', '', '<b>' + r.name + ': ' + Math.round(r.fps) + ' pictures a second</b>, the slowest ones took ' + Math.round(r.slow) + ' ms.')); window.__speed = { res, tier: fi.tier, tris: fi.tris, size, gpu, pan: M.info(), dpr: devicePixelRatio, win: [innerWidth, innerHeight] }; s.append(el('small', '', 'Picture ' + size + ', quality step ' + (fi.tier + 1) + ' of 3, ' + Math.round(fi.tris / 1000) + 'k triangles (Pangaea ' + Math.round(M.info().tris / 1000) + 'k). ' + gpu)) }) }) }
 
 /* ---------- cards over a picture ---------- */
 // first meeting: the discovery card, with the animal next to a person at the same scale

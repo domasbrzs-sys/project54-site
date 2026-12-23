@@ -91,7 +91,7 @@ body:not(.play) .btn,body:not(.play) #stick,body:not(.play) #c{visibility:hidden
 /* Pangaea */
 .lab{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-size:15px;font-weight:700;line-height:1.2;padding:6px 9px;border-radius:4px;background:var(--plate);color:var(--ink);pointer-events:none}.lab small{color:#4c5c52!important;font-weight:500}.lab.mine{background:var(--go);z-index:2}
 #menu .hit{position:absolute;transform:translate(-50%,-30%);width:54px;height:48px;padding:0;background:none}
-.isl{position:absolute;left:0;top:0;bottom:0;width:clamp(290px,26vw,380px);display:flex;flex-direction:column;justify-content:center;gap:18px;align-items:flex-start;background:var(--pine);padding:28px clamp(24px,2.4vw,38px)}.isl p{color:var(--dim)}
+.isl{position:absolute;left:0;top:0;bottom:0;width:clamp(290px,26vw,380px);display:flex;flex-direction:column;justify-content:center;gap:18px;align-items:flex-start;background:var(--pine);padding:28px clamp(24px,2.4vw,38px)}.isl p{color:var(--dim)}.isl .who{display:grid;gap:12px}.isl .row>button{white-space:nowrap}.sea{position:absolute;inset:0}
 
 /* overlays */
 .over{z-index:60;background:rgba(12,20,16,.72);display:flex;align-items:center;justify-content:center;padding:18px;user-select:none;-webkit-user-select:none}
