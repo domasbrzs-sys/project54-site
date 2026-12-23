@@ -346,6 +346,8 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
         const uu = Math.max(0, Math.min(1, u - (A.s > 0 ? .06 : 0))), mix3 = (P, k0, k1, t) => P[k0].clone().lerp(P[k1], t), sm = x => x * x * (3 - 2 * x);
         let k0 = 0, k1 = 1, t = sm(uu); if (st === 'claw') { if (uu < .35) { k0 = 1; k1 = 2; t = sm(uu / .35) } else { k0 = 2; k1 = 0; t = sm((uu - .35) / .65) } }
         const ee = mix3(E, k0, k1, t), dw = mix3(Wd, k0, k1, t); e0 = V(ee.x, ee.y, A.s * ee.z * a0 / .4 + A.s * .05); w0 = e0.clone().add(V(dw.x, dw.y, A.s * dw.z)) }
+      /* bones do not stretch: the poses above only choose directions, upper arm and forearm keep their resting length (the reach of a bite made the forearm 70% longer). The claw swipe keeps its own drawn path */
+      else { const fd = w0.clone().sub(e0); e0.setLength(R.arm[0] * .97); w0.copy(e0).add(fd.setLength(R.arm[1] * .84)) }
       place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R); A.cl.rotation.set(0, 0, -2.2) }
     // legs: hip joint in body space -> two-bone IK to the ankle above the foot
     const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), V(1, 1, 1));

@@ -8,33 +8,31 @@ const GRAD = (() => { const d = new Uint8Array([80, 80, 80, 255, 160, 160, 160, 
   const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t })();
 const M = (c, o) => new THREE.MeshToonMaterial(Object.assign({ color: c, gradientMap: GRAD }, o || {}));
 let R = null;
-function renderer(w, h) { if (!R) { R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1) } const v = R.getSize(new THREE.Vector2()); if (v.x !== w || v.y !== h) R.setSize(w, h, false); return R }
+function renderer(w, h) { if (!R) { R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1) } const v = R.getSize(new THREE.Vector2()); if (v.x !== w || v.y !== h) R.setSize(w, h, false); return R }
 const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const blob = (c, s, seg = [8, 6]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg[0], seg[1]), M(c)); m.scale.set(...s); return m };
-// real shadows: the sun follows the scene's size; everything solid casts and receives, 'ground' only receives. The first pass must not hide the
-// animals (a hidden animal has no shadow), so ghost() stops them painting instead
+// real shadows: the sun follows the scene's size; everything solid casts and receives, 'ground' only receives.
 function shadows(scene, sun, S, res, ground = []) { const r = R; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(res, res); const c = sun.shadow.camera; c.left = c.bottom = -S; c.right = c.top = S; c.near = .1; c.far = sun.position.length() + S * 3; sun.shadow.bias = -.0015; sun.shadow.normalBias = S * .002;
   scene.traverse(o => { if (!o.isMesh || o.material.transparent) return; o.receiveShadow = !o.userData.noRec; o.castShadow = !ground.includes(o) }) }
-const ghost = (list, on) => list.forEach(d => d.traverse(q => { if (q.isMesh) for (const m of Array.isArray(q.material) ? q.material : [q.material]) { m.colorWrite = !on; m.depthWrite = !on } }));
 const ss = x => x * x * (3 - 2 * x), cl = (x, a, b) => Math.max(a, Math.min(b, x));
 const face = (dx, dz) => Math.atan2(-dz, dx);                       // model forward is +x
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 
-// ---------- the island from above: every fighter at home, your land marked with the gold flag ----------
+// ---------- the island from above: every fighter at home, your land marked with the orange flag ----------
 const HOME = [ // key, x, z, name, episode, requested by (from the reels)
-  ['trex', -30, 14, 'T. REX', 'EP 01', ''], ['trike', -8, 16, 'TRICERATOPS', 'EP 01', ''], ['allo', -32, -6, 'ALLOSAURUS', 'EP 02', '@nechmebytsvabe'], ['anky', -10, -6, 'ANKYLOSAURUS', 'EP 02', '@nechmebytsvabe'],
-  ['spino', -28, -32, 'SPINOSAURUS', 'EP 04', '@mohamad_rizki01'], ['cerato', -6, -30, 'CERATOSAURUS', 'EP 04', '@mohamad_rizki01'], ['giga', 16, -20, 'GIGANOTOSAURUS', 'EP 05', '@gomezmiltonn'],
-  ['carcharo', 30, -6, 'CARCHARODONTOSAURUS', 'EP 05', '@gomezmiltonn'], ['deinosuchus', -16, 37, 'DEINOSUCHUS', 'EP 06', '@cody_homerunner'], ['sucho', 8, 31, 'SUCHOMIMUS', 'EP 08', '@faxhecux750x'],
-  ['stego', 24, 14, 'STEGOSAURUS', 'EP 09', '@joaquinfernandez6311'],
+  ['trex', -30, 14, 'T. rex', 'EP 01', ''], ['trike', -8, 16, 'Triceratops', 'EP 01', ''], ['allo', -32, -6, 'Allosaurus', 'EP 02', '@nechmebytsvabe'], ['anky', -10, -6, 'Ankylosaurus', 'EP 02', '@nechmebytsvabe'],
+  ['spino', -28, -32, 'Spinosaurus', 'EP 04', '@mohamad_rizki01'], ['cerato', -6, -30, 'Ceratosaurus', 'EP 04', '@mohamad_rizki01'], ['giga', 16, -20, 'Giganotosaurus', 'EP 05', '@gomezmiltonn'],
+  ['carcharo', 30, -6, 'Carcharodontosaurus', 'EP 05', '@gomezmiltonn'], ['deinosuchus', -16, 37, 'Deinosuchus', 'EP 06', '@cody_homerunner'], ['sucho', 8, 31, 'Suchomimus', 'EP 08', '@faxhecux750x'],
+  ['stego', 24, 14, 'Stegosaurus', 'EP 09', '@joaquinfernandez6311'],
   // newer reel fighters (rigged models only; the chunky set has none of them)
-  ['tyranno', 4, -14, 'TYRANNOTITAN', 'EP 07', '@gomezmiltonn'], ['acro', 24, 0, 'ACROCANTHOSAURUS', 'EP 07', '@gomezmiltonn'], ['anax', 6, 6, 'ALLOSAURUS ANAX', 'EP 09', '@joaquinfernandez6311'],
-  ['utah', -20, 26, 'UTAHRAPTOR', 'EP 10', '@cody_homerunner'], ['compy', 16, 22, 'COMPSOGNATHUS', 'EP 12', '@defa_554']];
+  ['tyranno', 4, -14, 'Tyrannotitan', 'EP 07', '@gomezmiltonn'], ['acro', 24, 0, 'Acrocanthosaurus', 'EP 07', '@gomezmiltonn'], ['anax', 6, 6, 'Allosaurus anax', 'EP 09', '@joaquinfernandez6311'],
+  ['utah', -20, 26, 'Utahraptor', 'EP 10', '@cody_homerunner'], ['compy', 16, 22, 'Compsognathus', 'EP 12', '@defa_554']];
 export function mapScene(o) {
   // the island is about 108 x 84 units on the screen; on a wide window it sits right of the text, on a phone under it
-  const kf = Math.min(1, 560 / Math.min(innerWidth, innerHeight)), MW = Math.round(innerWidth * kf), MH = Math.round(innerHeight * kf), wide = MW > MH * 1.1;
+  const kf = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2e6 / (innerWidth * innerHeight))), MW = Math.round(innerWidth * kf), MH = Math.round(innerHeight * kf), wide = MW > MH * 1.1;
   const PPM = wide ? Math.min(MW * .62 / 108, MH * .92 / 88) : MW * .98 / 108, OX = wide ? MW * .15 / PPM : 0, EL = 36 * Math.PI / 180, R0 = rng(5);
-  const scene = new THREE.Scene(), env = new THREE.Group(), occ = new THREE.Group(); scene.add(env, occ); scene.background = new THREE.Color(0x24607c);
+  const scene = new THREE.Scene(), env = new THREE.Group(), occ = new THREE.Group(); scene.add(env, occ); scene.background = new THREE.Color(0x2c6e8c);
   scene.add(new THREE.AmbientLight(0xffffff, .65)); const sun = new THREE.DirectionalLight(0xfff4d8, 1.5); sun.position.set(-90, 95, -20); scene.add(sun);
   const cam = new THREE.OrthographicCamera(-MW / 2 / PPM - OX, MW / 2 / PPM - OX, MH / 2 / PPM, -MH / 2 / PPM, .1, 600); cam.position.set(0, Math.sin(EL) * 250, Math.cos(EL) * 250); cam.lookAt(0, 0, 0);
   function blobShape(rx, rz, seed, n = 40, amp = .12) { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = 1 + amp * Math.sin(a * 3 + seed) + amp * .6 * Math.sin(a * 5 + seed * 2); const x = Math.cos(a) * rx * r, z = Math.sin(a) * rz * r; i ? sh.lineTo(x, z) : sh.moveTo(x, z) } return sh }
@@ -53,15 +51,14 @@ export function mapScene(o) {
   function tree(x, z, s) { const g = new THREE.Group(); g.position.set(x, 0, z); const t = new THREE.Mesh(new THREE.CylinderGeometry(.35 * s, .45 * s, 3 * s, 5), M(0x6a4a2a)); t.position.y = 1.5 * s; g.add(t);
     const c = new THREE.Mesh(new THREE.ConeGeometry(2.2 * s, 5 * s, 6), M(0x3f6a2e)); c.position.y = 5 * s; g.add(c); occ.add(g); sway.push({ o: c, p: R0() * 7 }) }
   [[-40, -10], [-38, 8], [-30, 24], [38, -30], [40, 2], [30, 30], [-4, -44], [8, -46], [-44, -22], [14, -32], [-2, -14], [4, 8], [-22, 28], [36, -18]].forEach(([x, z]) => tree(x, z, .8 + R0() * .5));
-  // your land: open ground near the south-east coast with a gold flag
+  // your land: open ground near the south-east coast with an orange flag
   const PL = [31, 32]; patch(PL[0], PL[1], 11, 8, 6, 0xa9b45c, .12);
   const flag = new THREE.Group(); flag.position.set(PL[0] - 5, 0, PL[1] - 5); occ.add(flag); { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, 9, 5), M(0xd8c8a0)); pole.position.y = 4.5; flag.add(pole) }
-  const cloth = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, .2), M(0xf2b62a)); cloth.position.set(2, 7.6, 0); flag.add(cloth);
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, .2), M(0xff6a13)); cloth.position.set(2, 7.6, 0); flag.add(cloth);
   // residents: wander around home in slow loops
   const res = HOME.filter(h => SPEC[h[0]]).map((h, i) => { const m = theropod(h[0]); m.scale.setScalar(Math.max(1.25, 3 / SPEC[h[0]].len)); scene.add(m); return { h, m, a: R0() * 7, r: 3 + R0() * 4, sp: .05 + R0() * .05, dir: i % 2 ? 1 : -1, wk: 0, x: h[1], z: h[2], hd: 0, rest: 0 } });
   const mine = o.mine.map((d, i) => { const m = theropod(d.key, d.st); m.scale.setScalar(Math.max(1.25, 4.5 / SPEC[d.key].len) * [.6, .75, .88, 1][d.st]); scene.add(m); return { d, m, a: i * 2.1, wk: 0, x: PL[0], z: PL[1], r: 1 + i * .35 } }), me = {};
   const dinos = [...res.map(r => r.m), ...mine.map(q => q.m)], out = document.createElement('canvas'); out.width = MW; out.height = MH;
-  const tmp = document.createElement('canvas'); tmp.width = MW; tmp.height = MH; const tx = tmp.getContext('2d', { willReadFrequently: true });
   let last = 0;
   function frame(t) { const dt = Math.min(.1, Math.max(0, t - last)); last = t;
     res.forEach(r => { if (r.rest > 0) { r.rest -= dt; pose(r.m, t + r.a, 'idle'); } else { r.a += r.dir * r.sp * dt * 6; const nx = r.h[1] + Math.cos(r.a) * r.r, nz = r.h[2] + Math.sin(r.a) * r.r * .8, d = Math.hypot(nx - r.x, nz - r.z);
@@ -73,12 +70,7 @@ export function mapScene(o) {
     lake.material.color.setHex(0x3d8fb0).lerp(new THREE.Color(0x5aa8c8), (Math.sin(t * 1.1) * .5 + .5) * .3); river.material.color.copy(lake.material.color);
     smoke.forEach((b, i) => { const u = (t * .12 + i / 6) % 1, k = .5 + 2 * u; b.position.set(12 + u * 7, 13.5 + u * 10, -4 - u * 2); b.scale.setScalar(k * Math.min(1, (1 - u) * 4)) });
     const r = renderer(MW, MH), g = out.getContext('2d');
-    if (!me.sh) { me.sh = 1; shadows(scene, sun, 70, 1024, [sea, surf]) } r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (me.n = (me.n || 0) + 1) % 4 === 1; ghost(dinos, true); r.setClearColor(0x24607c, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
-    env.visible = false; occ.traverse(q => { if (q.material) q.material.colorWrite = false }); ghost(dinos, false); const bg = scene.background; scene.background = null; r.setClearColor(0, 0); r.shadowMap.autoUpdate = false; r.render(scene, cam); r.shadowMap.autoUpdate = true; scene.background = bg;
-    tx.clearRect(0, 0, MW, MH); tx.drawImage(r.domElement, 0, 0); const im = tx.getImageData(0, 0, MW, MH), d = im.data, m = new Uint8Array(MW * MH);
-    for (let i = 0; i < MW * MH; i++) m[i] = d[i * 4 + 3] > 90 ? 1 : 0;
-    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = y * MW + x, q = i * 4; if (m[i]) d[q + 3] = 255; else if ((x > 0 && m[i - 1]) || (x < MW - 1 && m[i + 1]) || (y > 0 && m[i - MW]) || (y < MH - 1 && m[i + MW])) { d[q] = 14; d[q + 1] = 16; d[q + 2] = 10; d[q + 3] = 255 } else d[q + 3] = 0 }
-    tx.putImageData(im, 0, 0); g.drawImage(tmp, 0, 0); env.visible = true; occ.traverse(q => { if (q.material) q.material.colorWrite = true });
+    if (!me.sh) { me.sh = 1; shadows(scene, sun, 70, 1024, [sea, surf]) } r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (me.n = (me.n || 0) + 1) % 4 === 1; r.setClearColor(0x2c6e8c, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
     return out }
   const proj = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 } };
   return { frame, wide,

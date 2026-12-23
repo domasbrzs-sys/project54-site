@@ -9,35 +9,20 @@ const GRAD = (() => { const d = new Uint8Array([80, 80, 80, 255, 160, 160, 160, 
   const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t })();
 const M = (c, o) => new THREE.MeshToonMaterial(Object.assign({ color: c, gradientMap: GRAD }, o || {}));
 let R = null;
-function renderer(w = W, h = H) { if (!R) { R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1) } const c = R.domElement; if (c.width !== w || c.height !== h) R.setSize(w, h, false); return R }
-// about 480 pixels on the short side, never more than the window has: chunky pixels as in the fights
-function fit() { const k = Math.min(1, 480 / Math.min(innerWidth, innerHeight)); W = Math.round(innerWidth * k); H = Math.round(innerHeight * k); for (const c of [tmp, wh]) { c.width = W; c.height = H } }
+function renderer(w = W, h = H) { if (!R) { R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(1) } const c = R.domElement; if (c.width !== w || c.height !== h) R.setSize(w, h, false); return R }
+// as sharp as the screen, up to 2.4 million pixels
+function fit() { const k = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / (innerWidth * innerHeight))); W = Math.round(innerWidth * k); H = Math.round(innerHeight * k) }
 export function available() { try { renderer(); return !!R.getContext() } catch (e) { return false } }
 const rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const blob = (c, s, seg = [10, 7], mo) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg[0], seg[1]), M(c, mo)); m.scale.set(...s); return m };
 
 function model(key, st, lenM) { const m = theropod(key, st), s = lenM / SPEC[key].len; m.scale.setScalar(s); m.userData.s = s; return m }
 
-// draw the dinosaur layer with a dark 1 px outline over the environment layer
-const tmp = document.createElement('canvas'), tx = tmp.getContext('2d', { willReadFrequently: true });
-const wh = document.createElement('canvas'), wx = wh.getContext('2d');
-function outlined(white) {
-  tx.clearRect(0, 0, W, H); tx.drawImage(R.domElement, 0, 0); const im = tx.getImageData(0, 0, W, H), d = im.data, m = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) m[i] = d[i * 4 + 3] > 90 ? 1 : 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, o = i * 4;
-    if (m[i]) d[o + 3] = 255; else if ((x > 0 && m[i - 1]) || (x < W - 1 && m[i + 1]) || (y > 0 && m[i - W]) || (y < H - 1 && m[i + W])) { d[o] = 14; d[o + 1] = 16; d[o + 2] = 10; d[o + 3] = 255 } else d[o + 3] = 0 }
-  tx.putImageData(im, 0, 0);
-  if (white > 0) { wx.clearRect(0, 0, W, H); wx.globalCompositeOperation = 'source-over'; wx.drawImage(tmp, 0, 0); wx.globalCompositeOperation = 'source-atop'; wx.fillStyle = 'rgba(255,248,222,' + Math.min(1, white) + ')'; wx.fillRect(0, 0, W, H); return wh }
-  return tmp
-}
-// two passes: everything but the dinosaur, then the dinosaur alone (occluders write depth only)
-function render2(scene, cam, dinos, occ, out, white) {
-  const r = renderer(), g = out.getContext('2d');
-  dinos.forEach(d => d.visible = false); r.setClearColor(scene.userData.bg, 1); r.render(scene, cam); g.drawImage(r.domElement, 0, 0);
-  const env = scene.userData.env; env.visible = false; occ.forEach(o => { o.visible = true; o.traverse(q => { if (q.material) q.material.colorWrite = false }) });
-  dinos.forEach(d => d.visible = d.userData.show !== false); const bg = scene.background; scene.background = null; r.setClearColor(0, 0); r.render(scene, cam); scene.background = bg;
-  g.drawImage(outlined(white), 0, 0); env.visible = true; occ.forEach(o => o.traverse(q => { if (q.material) q.material.colorWrite = true }));
-}
+// one picture; white (0..1) lights the animals up from inside while they change
+function paint(scene, cam, dinos, out, white) { const r = renderer();
+  for (const d of dinos) { d.visible = d.userData.show !== false; if (white !== d.userData.wh) { d.userData.wh = white; d.traverse(q => { if (q.isMesh) for (const m of Array.isArray(q.material) ? q.material : [q.material]) if (m.emissive) { m.userData.e0 ??= m.emissive.clone(); m.emissive.copy(m.userData.e0).lerp(GLOW, Math.min(1, white)) } }) } }
+  r.setClearColor(scene.userData.bg, 1); r.render(scene, cam); out.getContext('2d').drawImage(r.domElement, 0, 0) }
+const GLOW = new THREE.Color(0xfff8de);
 function ferns(env, R0, n, r0, r1, cols) { // fronds: flattened leaf blobs fanning from a base
   for (let i = 0; i < n; i++) { const a = R0() * Math.PI * 2, r = r0 + R0() * (r1 - r0), f = new THREE.Group(); f.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     const k = 5 + (R0() * 3 | 0); for (let q = 0; q < k; q++) { const fr = new THREE.Group(), L = .5 + R0() * .5; fr.rotation.y = q / k * Math.PI * 2 + R0() * .4; fr.rotation.z = .5 + R0() * .4;
@@ -45,15 +30,7 @@ function ferns(env, R0, n, r0, r1, cols) { // fronds: flattened leaf blobs fanni
     f.scale.setScalar(.8 + R0() * .7); env.add(f) } }
 
 // ---------- small 3D pictures for the menu and the cards ----------
-const SC = new Map(), pic = (id, make) => { if (!SC.has(id)) SC.set(id, make()); return SC.get(id) };
 function stage3(L, w = 180, h = 320) { const s = new THREE.Scene(); s.add(new THREE.AmbientLight(0xffffff, .75)); const k = new THREE.DirectionalLight(0xfff0d0, 1.7); k.position.set(-3, 6, 5); s.add(k); const c = new THREE.OrthographicCamera(-L / 2, L / 2, L * h / w / 2, -L * h / w / 2, .01, 60); return { s, c } }
-// a speckled egg in a small twig nest, drawn into g (w x h); rot = rocking, glow = warm light from inside
-export function drawEgg(g, w, h, key, cols, rot, glow) {
-  const e = pic('egg' + key, () => { const { s, c } = stage3(1), R0 = rng(key.length * 17 + 5), egg = new THREE.Group(), body = blob(new THREE.Color(cols[0]), [.29, .38, .29], [20, 16]); body.position.y = .38; egg.add(body); s.add(egg);
-    for (let i = 0; i < 46; i++) { const a = R0() * 6.28, b = Math.acos(1 - 2 * R0()), q = blob(new THREE.Color(cols[i % 3 ? 2 : 1]), [.02 + R0() * .022, .02 + R0() * .015, .008], [6, 4]); q.position.set(Math.sin(b) * Math.cos(a) * .287, .38 + Math.cos(b) * .377, Math.sin(b) * Math.sin(a) * .287); q.lookAt(q.position.x * 2, q.position.y + (q.position.y - .38) * .6, q.position.z * 2); egg.add(q) }
-    for (let i = 0; i < 80; i++) { const a = R0() * 6.28, d = .3 + R0() * .13, t = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .2 + R0() * .16, 4), M([0x7a5a34, 0x9a7448, 0x5e4426, 0x4a361e][i % 4])); t.position.set(Math.cos(a) * d, .02 + R0() * .12, Math.sin(a) * d); t.rotation.set(R0() * .6 - .3, -a + R0() - .5, 1.57 + R0() * .5 - .25, 'YXZ'); t.rotation.y = -a + Math.PI / 2 + R0() * .7 - .35; s.add(t) }
-    c.position.set(0, 2.4, 4); c.lookAt(0, .33, 0); return { s, c, egg, body } });
-  e.egg.rotation.z = rot; e.body.material.emissive.setHex(0xffb040).multiplyScalar(glow * .28); const r = renderer(180, 320); r.setClearColor(0, 0); r.render(e.s, e.c); const v = 180 * h / w; g.clearRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.drawImage(r.domElement, 0, (320 - v) / 2, 180, v, 0, 0, w, h) }
 // a side view of the animal at one growth stage, w x h, body length filling the width; col = flat silhouette colour for stages still to come
 const PICS = new Map();
 export function sidePic(key, st, w, h, col) { const id = [key, st, w, h, col].join(); if (PICS.has(id)) return PICS.get(id);
@@ -115,7 +92,7 @@ export function hatchScene(key, eggCols) { fit();
       else if (u < 1.5) { dino.scale.setScalar(s0); dino.position.set(0, -.02, 0); const k = (u - .8) / .7; pose(dino, u, 'wind', Math.min(1, k * 2.2), 0); dino.rotation.y = -Math.PI / 2 + .5 }
       else { const k = Math.min(1, (u - 1.5) / 1.2); dino.position.set(.05 * k, 0, .45 * k); dino.rotation.y = -Math.PI / 2 + .5 - .3 * k; if (k < 1) pose(dino, u, 'walk', 0, dino.userData.rig ? .375 / s0 : 1.2, (u - 1.5) * 1.2 * 1.6); else { pose(dino, u, 'idle', 0, 0); dino.rotation.y = -Math.PI / 2 + .2 + Math.sin(u * 1.3) * .25 } }
       if (u < .2) white = 0 }
-    render2(scene, cam, [dino], [bot], out, white); return out };
+    paint(scene, cam, [dino], out, white); return out };
 }
 
 // ---------- stage-up ----------
@@ -142,5 +119,5 @@ export function stageScene(key, a, b, lenA, lenB) { fit();
     else if (t < 2) { const u = t - .8, per = Math.max(.06, .32 - u * .22); showB = Math.floor(u / per) % 2 === 1; white = .55; pose(A, t, 'idle'); pose(B, t, 'idle') }
     else { const u = t - 2; showB = true; white = Math.max(0, 1 - u / .5); if (u < .9) pose(B, t, 'wind', Math.min(1, u * 2.5), 0); else pose(B, t, 'idle', 0, 0) }
     A.visible = A.userData.show = !showB; B.visible = B.userData.show = showB;
-    render2(scene, cam, [A, B], [], out, white); return out };
+    paint(scene, cam, [A, B], out, white); return out };
 }

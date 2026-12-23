@@ -1,11 +1,12 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mesozoic Arena</title><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>
-@font-face{font-family:"Press Start 2P";src:url(fonts/press-start-2p-latin-400-normal.woff2)}
-@font-face{font-family:"Jersey 10";src:url(fonts/jersey-10-latin-400-normal.woff2)}
-html,body{margin:0;height:100%;background:#070b0f}body{display:flex;align-items:center;justify-content:center}
-canvas{display:block;image-rendering:pixelated}
+@font-face{font-family:"National Park";src:url(fonts/national-park.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"National Park";src:url(fonts/national-park-ext.woff2) format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F}
+html,body{margin:0;height:100%;background:#14201a}body{display:flex;align-items:center;justify-content:center}
+canvas{display:block}
 #c{position:relative;max-width:100vw;max-height:100vh;width:auto;height:auto}
+#c.full{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;pointer-events:none}
 #world,#stage{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}
-</style></head><body><canvas id="c" width="1080" height="1920"></canvas><script>window.__noauto=1</script><script>
+</style></head><body><canvas id="c" width="1080" height="1920"></canvas><script>window.__noauto=1</script><script src="hud.js"></script><script>
 (()=>{'use strict';
 /* ============ Arena engine v0.6: body parts that break, blood, portraits ============ */
 let WM=40,HM=35.62;const W=1080,H=1920,LW=270,LH=480,PX=4,PPM=21,DT=1/60,HOLD=50,TLIM=50;
@@ -445,66 +446,37 @@ function drawField(showFx){const z=CAM.z*(1+ZK),s=PPM/PX*z;let shk=G.pl!=null?GF
   const hit=f.k==='hit',u=f.age/(hit?.36:.24);if(u>=1)continue;const n=hit?8:4,r0=2+u*(hit?13:7);g.fillStyle=u<.4?'#ffffff':hit?'#ffe14a':'#c8d2d8';
   const sk=Math.round(f.x*11+f.y*17);for(let i=0;i<n;i++){if(hash(i,sk)<.35)continue;const a=(i+hash(i+3,sk)*.8)*6.283/n+hash(1,sk)*6.3;const rf=.35+hash(i+7,sk)*1.1,nk=1+Math.floor(hash(i+11,sk)*(hit?3:2));for(let k=0;k<nk;k++)g.fillRect(Math.round(x+Math.cos(a)*(r0*rf+k*1.6)),Math.round(y+Math.sin(a)*(r0*rf+k*1.6)),hit?2:1,hit?2:1)}
   if(hit&&u<.3){g.fillRect(Math.round(x)-2,Math.round(y)-2,5,5)}if(hit){g.fillStyle='#d43a2a';for(let i=0;i<5;i++){const a=i*1.2+f.x,r=1+u*(8+i*2);g.fillRect(Math.round(x+Math.cos(a)*r),Math.round(y+Math.sin(a)*r+u*u*4),1,1)}}}}
-/* ---------- HUD (270x480 layer; Press Start 2P at 8/16/24 px, Jersey 10 at 10/20 px) ---------- */
-function tx(s,x,y,f,c,al='left'){HL.font=f;HL.textBaseline='top';HL.textAlign=al;HL.fillStyle=c;HL.fillText(s,Math.round(x),Math.round(y))}
-function tw(s,f){HL.font=f;return Math.ceil(HL.measureText(s).width)}
-function otx(s,x,y,f,c,al){for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1],[0,2]])tx(s,x+dx,y+dy,f,'#070b0f',al);tx(s,x,y,f,c,al)}
-function hbar(x,y,w,v,gh,c){HL.fillStyle=UI.div;HL.fillRect(x,y,w,4);if(gh>v){HL.fillStyle='#ffffff';HL.fillRect(x,y,Math.round(w*cl(gh,0,100)/100),4)}HL.fillStyle=c;HL.fillRect(x,y,Math.round(w*cl(v,0,100)/100),4)}
-function portraits(){for(let i=0;i<2;i++){const a=i&&G.np>1&&!G.over?(G.an.find(x=>x.side===1&&!x.down)||G.an[1]):G.an[i],c=POR[i],p=Object.assign(Object.create(a),{x:0,y:0,h:-Math.PI/2,look:0,tb:0,wk:0,st:'idle',gT:0,v:0,stT:0});c.clearRect(0,0,PW,PHH);drawAnimal(c,p,6.6,false,15,i?47:44);pixelize(c,PW,PHH,true)}}
+/* ---------- fight display: the engine only collects what to show, hud.js draws it ---------- */
 function hudA(i){if(i===0||G.np===1)return G.an[i];const P=G.an.filter(x=>x.side===1),al=P.filter(x=>!x.down),m=f=>P.reduce((s,x)=>s+f(x),0)/P.length;const r=Object.create(P[0]);return Object.assign(r,{cond:m(x=>x.down?0:Math.max(0,x.cond)),blood:m(x=>x.down?0:Math.max(0,x.blood)),en:al.length?al.reduce((s,x)=>s+x.en,0)/al.length:0,bleed:Math.max(0,...al.map(x=>x.bleed)),mob:al.length?Math.min(...al.map(x=>x.mob)):1,down:al.length?0:1,pack:P,st:(al[0]||P[0]).st,kd:0})}
-const INJ=[['frac','LEG'],['jaw','JAW'],['ribs','RIBS']];
-function hudC(g,a,i,x0,y0){const c=a.s.col;g.fillStyle=UI.pan;g.fillRect(x0,y0,121,40);g.fillStyle=c;g.fillRect(x0,y0,121,2);
- const YOU=G.pl!=null&&a.side===G.pl;tx(YOU&&window.__myName||a.s.disp,x0+4,y0+5,PS(8),c);if(YOU&&!G.over)tx('YOU',x0+117,y0+5,JR(10),UI.txt,'right');const st=status(a);tx(st,x0+4,y0+13,JR(10),G.over?(a.side===G.winner?UI.gold:UI.red):a.st==='stag'||a.st==='flee'?UI.red:UI.mut);
- const pic=F3&&F3.icons(a.key)[0],BW=pic?74:113;hbar(x0+4,y0+23,BW,Math.max(0,hp(a)),DISP[i],POP[i]>.5?'#ffffff':c);g.fillStyle=UI.stam;g.fillRect(x0+4,y0+27,Math.round(BW*a.en),2);if(pic){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.globalAlpha=a.down?.45:1;if(i){g.translate(x0+119,y0+13);g.scale(-1,1)}else g.translate(x0+80,y0+13);g.drawImage(pic,0,0,39,25);g.restore()}
- const tags=[];if(!a.pack){for(const[k,t]of INJ)if(a[k])tags.push(t);if(a.brk.lhorn||a.brk.rhorn)tags.push('HORN');if(a.brk.tail)tags.push('TAIL');if(a.brk.club)tags.push('CLUB');if(a.bleed>.5&&!G.over&&Math.floor(FR/8)%3)tags.push('BLEEDING')}
- let tx0=x0+4;for(const t of tags){tx(t,tx0,y0+30,JR(10),UI.red);tx0+=tw(t,JR(10))+5}}
-function drawHUD(){const g=HL,A=G.an[0],B=hudA(1),intro=FR<=HOLD,tt=Math.floor(G.t),clk=`${Math.floor(tt/60)}:${String(tt%60).padStart(2,'0')}`;
- g.fillStyle=UI.bg;g.fillRect(12,66,246,14);const lw=tw(TH.label,JR(10))+8;g.fillStyle=UI.ev;g.fillRect(12,66,lw,14);tx(TH.label,16,68,JR(10),'#fff');
- const tag=G.over?(REPLAY>=0?'REPLAY x0.25':'RESULT'):SW>.5?'SLOW x0.25':LAPSE>1?'>> SPEED x'+LAPSE:'REAL TIME';tx(tag,254,68,JR(10),SW>.5&&!G.over?UI.gold:UI.txt,'right');tx(clk,136,69,PS(8),UI.txt,'center');
- portraits();
- const CMP=G.pl!=null&&!window.__fullhud,DY=CMP?-52:0;
- for(let i=0;i<2;i++){const a=i?B:A,c=a.s.col,x0=i?137:12,y0=82;if(CMP){hudC(g,a,i,x0,y0);continue}g.fillStyle=UI.pan;g.fillRect(x0,y0,121,92);g.fillStyle=c;g.fillRect(x0,y0,121,2);g.fillStyle=UI.div;g.fillRect(x0,y0+91,121,1);
-  g.drawImage(PORc[i],x0+90,y0+3);tx(a.s.disp,x0+4,y0+5,PS(8),c);const st=a.pack?(G.over?(1===G.winner?'VICTORY':'DEFEATED'):FR<=HOLD?`PACK OF ${a.pack.length}`:`${a.pack.filter(x=>!x.down).length} OF ${a.pack.length} STANDING`):status(a);tx(st,x0+4,y0+15,JR(10),G.over?(a.side===G.winner?UI.gold:UI.red):a.st==='stag'?UI.red:a.st==='charge'||a.st==='rush'||a.st==='bite'?UI.gold:UI.txt);
-  const rows=[['BODY',a.cond,DISP[i],POP[i]>.5?'#ffffff':c],['BLOOD',a.blood,0,UI.blood],['STAM',a.en*100,0,UI.stam]];rows.forEach((r,k)=>{const y=y0+28+k*8;tx(r[0],x0+4,y-3,JR(10),UI.mut);hbar(x0+32,y,38,r[1],r[2],r[3]);tx(Math.round(r[1])+'%',x0+87,y-3,JR(10),UI.txt,'right')});
-  if(a.pack)a.pack.forEach((q,k)=>{const x=x0+4+(k%2)*45,y=y0+51+Math.floor(k/2)*9,v=hp(q);tx('#'+(k+1),x,y,JR(10),UI.mut);tx(q.down?'DOWN':String(Math.max(1,Math.round(v)))+'%',x+tw('#'+(k+1),JR(10))+3,y,JR(10),q.down?UI.red:v>66?UI.ok:v>33?UI.gold:UI.red)});else a.s.parts.forEach((p,k)=>{const x=x0+4+(k%2)*45,y=y0+51+Math.floor(k/2)*9,v=a.ph[p[0]],bk=a.brk[p[0]];tx(p[1],x,y,JR(10),UI.mut);tx(bk?p[2]:String(Math.max(1,Math.round(v))),x+tw(p[1],JR(10))+3,y,JR(10),bk?UI.red:v>66?UI.ok:v>33?UI.gold:UI.red)});
-  if(intro)tx(`${a.pack?a.pack.length+'x ':''}${a.s.len.toFixed(1)}m  ${(a.s.mass/1000).toFixed(a.s.mass<3000?1:0)}t  EST.`,x0+4,y0+80,JR(10),UI.txt);else if(a.bleed>.5&&!G.over&&Math.floor(FR/8)%3)tx('BLEEDING',x0+4,y0+80,JR(10),UI.red);else if(a.mob<.8)tx(`MOBILITY ${Math.round(a.mob*100)}%`,x0+4,y0+80,JR(10),UI.gold)}
- const o=cl(G.odds,.04,.96),sx=Math.round(12+246*o);g.fillStyle=A.s.col;g.fillRect(12,176+DY,sx-12,5);g.fillStyle=B.s.col;g.fillRect(sx,176+DY,258-sx,5);g.fillStyle='#fff';g.fillRect(sx-1,175+DY,2,7);
- g.fillStyle=UI.bg;g.fillRect(12,183+DY,246,14);const lt=G.atk.length?G.atk[G.atk.length-1]:null,bk=G.brk.length?G.brk[G.brk.length-1]:null;let msg='',mc=UI.txt;
- if(intro)msg=G.np>1?`${A.s.disp} VS ${G.np} ${B.s.disp}`:`${A.s.disp} VS ${B.s.disp}`;
- else if(G.over&&REPLAY>=0){const d=G.atk[G.dec];mc=G.an[d.by].s.col;msg=`REPLAY: ${KS[d.kind]} > ${d.reg.toUpperCase()} ${Math.round(d.f)}kN`}
- else if(G.over){msg=G.how==='KNOCKOUT'?'KNOCKOUT!':G.how==='BLOOD LOSS'?'BLOOD LOSS!':G.how==='RETREAT'?'RETREAT!':G.how==='PREY ESCAPED'?'PREY ESCAPED!':G.how==='ESCAPED'?'YOU GOT AWAY!':G.how==='STAND-OFF'?'STAND-OFF: NO WINNER':'TIME: ON CONDITION';mc=UI.gold}
- else if(bk&&FR-bk.fr<44&&!(lt&&lt.fr>bk.fr+6)){if(Math.floor((FR-bk.fr)/4)%4){msg=bk.txt;mc=UI.gold}}
- else if(lt&&G.n-lt.n<110&&!(bk&&FR-bk.fr>=44&&lt.fr<=bk.fr+6)){mc=G.an[lt.by].s.col;msg=lt.res==='miss'?`${KS[lt.kind]} MISSED`:lt.reg==='frill'&&lt.res==='glance'?'FRILL BLOCK!':`${KS[lt.kind]} > ${lt.reg.toUpperCase()}${CMP?'':' '+Math.round(lt.f)+'kN'}`}
- else msg=A.st==='stalk'&&B.st==='face'?'CIRCLING...':A.bleed>.5||B.bleed>.5?'BLOOD TRAIL...':'';
- if(msg)tx(msg,135,186+DY,PS(8),mc,'center')}
-function cardBox(u,c){const e=cl(u*4,0,1),o=Math.round((1-e)*(1-e)*30);HL.fillStyle=UI.pan;HL.fillRect(16,204+o,238,108);HL.fillStyle=UI.div;HL.fillRect(16,204+o,238,1);HL.fillRect(16,311+o,238,1);HL.fillStyle=c;HL.fillRect(16,204+o,238,3);return 204+o}
-function drawCards(k){const w=G.winner===1&&G.np>1?G.an.filter(x=>x.side===1&&!x.down).sort((p,q)=>hp(q)-hp(p))[0]||hudA(1):hudA(G.winner),tt=Math.floor(G.t),clk=`${Math.floor(tt/60)}:${String(tt%60).padStart(2,'0')}`,c=w.s.col;
- if(k<PH.c1){const y=cardBox(k/30,c);tx('WINNER',22,y+8,JR(10),UI.mut);if(OPT.rate)tx(OPT.rate.toUpperCase(),244,y+8,JR(10),UI.mut,'right');
-  tx(w.s.disp,22,y+20,PS(16),c);tx(`${G.how} AT ${(Math.round(G.t*10)/10).toFixed(1)} S`,22,y+39,JR(20),UI.txt);tx(G.winner===1&&G.np>1?`SURVIVOR: BODY ${Math.round(w.cond)}%  BLOOD ${Math.round(w.blood)}%  (${G.an.filter(x=>x.side===1&&!x.down).length} OF ${G.np} STANDING)`:`BODY ${Math.round(w.cond)}%   BLOOD ${Math.round(w.blood)}%`,22,y+59,JR(10),UI.txt);
-  const lx=22,lwd=200,ly=y+80;HL.fillStyle=UI.div;HL.fillRect(lx,ly,lwd,1);G.atk.forEach((a,i)=>{if(a.res==='miss')return;const x=Math.round(lx+a.t/G.t*lwd),h=3+Math.round(Math.min(9,a.loss*.25));HL.fillStyle=i===G.dec?'#fff':a.brk?UI.gold:G.an[a.by].s.col;HL.fillRect(x-1,a.by?ly+1:ly-h,3,h)});
-  {let x=lx;for(const[t,col]of[[G.an[0].s.disp+' HIT',G.an[0].s.col],[G.an[1].s.disp+' HIT',G.an[1].s.col],['BREAK',UI.gold],['FINAL','#fff']]){HL.fillStyle=col;HL.fillRect(x,y+93,3,5);tx(t,x+5,y+90,JR(10),UI.mut);x+=tw(t,JR(10))+12}}}
- else if(OPT.sum){const y=cardBox((k-PH.c1)/30,UI.ev);tx(OPT.sumt||'SPINOSAURUS WINS, OUT OF 120 RUNS',22,y+8,JR(10),UI.ok);OPT.sum.forEach((s,i)=>tx(s,22,y+19+i*13,JR(20),UI.txt));tx(OPT.sumq||'HOW MANY DOES IT TAKE?',22,y+63,PS(8),UI.gold);(OPT.sumn||[TH.ev[0]||'']).forEach((s,i)=>tx(s,22,y+76+i*10,JR(10),UI.mut));}
- else{const y=cardBox((k-PH.c1)/30,UI.ev);tx('FOSSIL FILE',22,y+8,JR(10),UI.ok);TH.ev.forEach((s,i)=>tx(s,22,y+18+i*11,JR(12),UI.txt));
-  if(G.pl!=null){tx('REMATCH OR A NEW FIGHT?',22,y+60,PS(8),UI.gold);tx('BACK TO THE MENU IN A MOMENT',22,y+80,JR(12),UI.mut)}else{tx('NEXT FIGHT?',22,y+56,PS(16),UI.gold);tx('COMMENT: DINO VS DINO',22,y+74,JR(20),UI.txt);tx('FOLLOW TO SEE YOUR PICK FIGHT',22,y+95,JR(10),UI.mut)}}}
+const INJ=[['frac','leg hurt'],['jaw','jaw hurt'],['ribs','ribs hurt']];
+// engine texts are capitals; on screen they are sentences ("L LEG CRIPPLED!" -> "Left leg crippled")
+const SAY=t=>t.replace(/!/g,'').toLowerCase().replace(/^[a-z]|: [a-z]/g,m=>m.toUpperCase()).replace(/\bt\. rex\b/gi,'T. rex').replace(/: l /i,': Left ').replace(/: r /i,': Right ');
+const DID={bite:'Bite',charge:'Charge',gore:'Horns',club:'Club'},SPOT={armor:'armour',horn:'horns'},ENDS={KNOCKOUT:'Knockout','BLOOD LOSS':'Blood loss',RETREAT:'Retreat','PREY ESCAPED':'Escaped','ON CONDITION':'Out of time'};
+const winPt=q=>{if(!F3)return{fx:q.x,fy:q.y,x:q.x,y:q.y};const v=F3.view();return{fx:q.x,fy:q.y,x:(q.x*LW+(v.w-LW)/2)/v.w,y:(q.y*LH+(v.h-LH)/2)/v.h}};
+const picOf=a=>F3&&F3.icons(a.key,1,352,224,(a.side===G.pl?window.__stage:window.__foeStage)??3)[0];
+function hudState(){const mine=G.pl??0,tt=Math.floor(G.t),st={clk:`${Math.floor(tt/60)}:${String(tt%60).padStart(2,'0')}`,msg:'',by:-1,safe:SAFE};
+ st.p=[mine,1-mine].map((i,n)=>{const a=hudA(i),you=n===0,tags=[];if(!a.pack&&!G.over){if(a.bleed>.5)tags.push('bleeding');for(const[k,t]of INJ)if(a[k])tags.push(t);if(a.brk.lhorn||a.brk.rhorn)tags.push('horn broken');if(a.brk.tail)tags.push('tail hurt');if(a.brk.club)tags.push('club cracked')}
+  const v=Math.max(0,hp(a)),bad=tags.length>0||a.st==='stag'||a.st==='flee',s=status(a);return{you,name:you&&window.__myName||SAY(a.s.disp),st:tags.length&&a.st!=='stag'&&a.st!=='flee'&&!/RUSHED/.test(s)?SAY(tags.slice(0,2).join(', ')):SAY(s),bad,hp:v,lag:Math.max(v,DISP[i]),hot:POP[i]>.5,en:cl(a.en,0,1),down:a.down,pic:picOf(a)}});
+ // the last attack, or what just broke
+ const lt=G.atk.length?G.atk[G.atk.length-1]:null,bk=G.brk.length?G.brk[G.brk.length-1]:null;if(!G.over){if(bk&&FR-bk.fr<50&&!(lt&&lt.fr>bk.fr+6))st.msg=SAY(bk.txt);else if(lt&&G.n-lt.n<90){st.by=lt.by===mine?0:1;const r=SPOT[lt.reg]||lt.reg;st.msg=lt.res==='miss'?DID[lt.kind]+' missed':lt.reg==='frill'&&lt.res==='glance'?'Blocked by the frill':DID[lt.kind]+' to the '+r}}
+ if(F3&&G.pl!=null&&!G.over){const me=G.an[mine];if(!me.down&&FR<=150){const q=F3.project(me.x,me.s.role==='pred'?me.s.len*.42:me.s.len*.36,me.y);st.tag={...winPt(q),t:window.__myName||'You',a:cl((150-FR)/20,0,1)}}
+  for(const o of G.an)if(o.side!==G.pl&&!o.down){const q=F3.project(o.x,1.5,o.y);if(!q.seen)st.off=winPt(q)}}
+ if(FR<=HOLD+8&&!window.__shotMode){st.big=OPT.hook;st.bigA=FR<=HOLD?1:1-(FR-HOLD)/8}
+ if(G.over&&PH&&FR-PH.f0>10){const w=G.winner;st.big=G.how==='ESCAPED'?'You got away':G.how==='STAND-OFF'?'Stand-off':(w===mine&&window.__myName||SAY(G.an[w].s.disp))+' wins';st.sub=ENDS[G.how]||'';st.bigA=cl((FR-PH.f0-10)/8,0,1)}
+ return st}
+// the display canvas has the window's own shape and sharpness; without 3D it stays 9:16 around the flat picture
+let SAFE=0,CSW=W,CSH=H,DPR=1;function hudSize(){if(!F3)return;const w=innerWidth,h=innerHeight,k=Math.min(window.devicePixelRatio||1,Math.sqrt(3.2e6/(w*h)),2),cw=Math.round(w*k),ch=Math.round(h*k);cv.classList.add('full');CSW=w;CSH=h;DPR=k;if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;SAFE=parseFloat(getComputedStyle(document.getElementById('ui')).getPropertyValue('--sat'))||0}}
 function rpSnap(){const n=G.atk[G.dec].n,first=SNAP[0].n,last=SNAP[SNAP.length-1].n,want=n-RPB+REPLAY/2,i=Math.round(cl(want,first,last))-first;return{sn:SNAP[Math.max(0,Math.min(SNAP.length-1,i))],over:Math.max(0,want-last)}}
-function drawScale(){if(PH&&!PH.rp&&FR-PH.f0>=PH.lin)return;const g=FL,L=Math.round(5*VC.s),x=30,y=364;if(L<4)return;g.fillStyle='rgba(7,11,15,.72)';g.fillRect(x-3,y-6,L+33,12);g.fillStyle='#e6edf2';g.fillRect(x,y,L,2);g.fillRect(x,y-3,1,5);g.fillRect(x+L-1,y-3,1,5);g.font=PS(8);g.textBaseline='top';g.textAlign='left';g.fillText('5M',x+L+5,y-3)}
 // the menu makes its pictures by starting short games: no need to draw a 3D scene behind it
 const menuShown=()=>{const m=document.getElementById('menu');return!!m&&m.style.display!=='none'};
-// 3D fights: an arrow at the edge of the screen when the rival is out of view (drawn on the HUD layer)
-function offArrow(){if(G.over)return;for(const o of G.an){if(o.side===G.pl||o.down)continue;const q=F3.project(o.x,1.5,o.y);let x=(q.x*W-13.5*W/LW)/(W*.9)*LW,y=(q.y*H-6.6*W/LW)/(H*.9)*LH;if(q.seen&&y>110&&y<400)continue;if(q.behind){x=270-x;y=400}const ex=cl(x,12,258),ey=cl(y,150,350),h=Math.atan2(y-ey,x-ex),c=Math.cos(h),n=Math.sin(h);
- for(const[r,col]of[[2,'#16130e'],[0,o.s.col]]){HL.fillStyle=col;HL.beginPath();HL.moveTo(ex+c*(9+r),ey+n*(9+r));HL.lineTo(ex-c*(3+r)-n*(6+r),ey-n*(3+r)+c*(6+r));HL.lineTo(ex-c*(3+r)+n*(6+r),ey-n*(3+r)-c*(6+r));HL.fill()}}}
-// which one is you: its name floats over it while the fight starts, then fades (no ring, no arrow)
-function nameTag(){const me=G.an.find(a=>a.side===G.pl);if(!me||me.down||G.over||FR>150)return;const q=F3.project(me.x,me.s.role==='pred'?me.s.len*.42:me.s.len*.36,me.y),x=(q.x*W-13.5*W/LW)/(W*.9)*LW,y=(q.y*H-6.6*W/LW)/(H*.9)*LH;HL.globalAlpha=cl((150-FR)/20,0,1);otx(window.__myName||'YOU',x,Math.max(142,y-10),PS(8),'#f2e6c8','center');HL.globalAlpha=1}
 function draw(){let LIVE=null;if(REPLAY>=0){const{sn,over}=rpSnap();LIVE={an:G.an,fx:G.fx,drops:G.drops,prints:G.prints,debris:G.debris,t:G.t};G.an=sn.an;G.fx=sn.fx.map(f=>({...f,age:f.age+over/60})).filter(f=>f.age<.7);G.drops=LIVE.drops.slice(0,sn.nd);G.prints=LIVE.prints.slice(0,sn.np);G.debris=LIVE.debris.slice(0,sn.nb);G.t=sn.t}
  const tc=camFor();if(REPLAY>=0&&G.dec>=0){const k=G.atk[G.dec];tc.x=k.x;tc.y=k.y}if(!CAM)CAM={x:tc.x,y:tc.y,z:tc.z};else{const zt=cl(tc.z*(1+.25*SW)*(REPLAY>=0?1.3:1),1.02,3.6);CAM.x+=(tc.x-CAM.x)*.14;CAM.y+=(tc.y-CAM.y)*.14;CAM.z+=(zt-CAM.z)*(FR<=HOLD?.04:.12)}
  if(G.atk.length>NA){const a=G.atk[G.atk.length-1];if(a.res!=='miss'&&a.res!=='glance')ZK=a.res==='crit'||a.brk?.1:.06;NA=G.atk.length}ZK*=.86;
  if(!LIVE){for(const a of G.an){const c=a.cond;if(a.lc!=null&&a.lc-c>=4&&!G.over)a.fl=3;if(G.pl!=null&&a.lc!=null&&a.lc-c>=1.2)GFX.hit(a,a.lc-c);a.lc=c;a.fl=(a.fl||0)-1}for(let i=0;i<2;i++){const c=hudA(i).cond;if(c<LASTC[i]-1){POP[i]=1;LAG[i]=FR}LASTC[i]=c;POP[i]*=.78;DISP[i]=c>=DISP[i]?c:FR-LAG[i]<16&&FR>=LAG[i]?DISP[i]:DISP[i]+(c-DISP[i])*.12}}
- const cards=PH&&!PH.rp&&FR-PH.f0>=PH.lin;if(F3&&G.pl!=null&&menuShown())return;const D3=F3&&G.pl!=null&&!LIVE&&F3.draw({cards});if(D3);else if(LIVE){NOFL=true;drawField(true);NOFL=false;Object.assign(G,LIVE)}else drawField(!cards);if(!D3)drawScale();
- HL.clearRect(0,0,LW,LH);drawHUD();if(D3){offArrow();nameTag()}
- if(FR<=(OPT.bh||HOLD)+8&&!window.__shotMode){const BH=OPT.bh||HOLD;HL.globalAlpha=FR<=BH?1:1-(FR-BH)/8;otx(OPT.hook||'WHO WINS?',135,340,PS(24),UI.gold,'center');HL.globalAlpha=1}
- if(cards)drawCards(FR-PH.f0-PH.lin);
- pixelize(HL,LW,LH,false);X.imageSmoothingEnabled=false;if(D3)X.clearRect(0,0,W,H);else X.drawImage(FLc,0,0,W,H);X.drawImage(HLc,Math.round(13.5*W/LW),Math.round(6.6*W/LW),Math.round(W*.9),Math.round(H*.9))} // HUD drawn at full resolution, shrunk 90% only on the final canvas so no pixel column is lost
-window.__film=g=>{const c=g.canvas;if(F3)g.drawImage(F3.canvas,...F3.crop(),0,0,c.width,c.height);g.drawImage(cv,0,0,c.width,c.height)}; // field + HUD in 9:16, for the share clip
+ if(F3&&G.pl!=null&&menuShown())return;if(F3)G.an.forEach(picOf);const D3=F3&&!LIVE&&F3.draw({});if(LIVE){NOFL=true;drawField(true);NOFL=false;Object.assign(G,LIVE)}else if(!D3)drawField(true);
+ if(D3)hudSize();HS0=hudState();X.setTransform(1,0,0,1,0,0);if(D3)X.clearRect(0,0,cv.width,cv.height);else X.drawImage(FLc,0,0,cv.width,cv.height);window.__hud(X,D3?CSW:360,D3?CSH:640,D3?DPR:cv.width/360,HS0)}
+let HS0=null;
+window.__film=g=>{const c=g.canvas,k=c.width/390;if(F3){g.drawImage(F3.canvas,...F3.crop(),0,0,c.width,c.height);if(HS0)window.__hud(g,390,c.height/k,k,HS0,true)}else g.drawImage(cv,0,0,c.width,c.height)}; // field + display in 9:16, for the share clip
 /* ============ video frames (30 fps; 2 ticks each, 0.5 in slow motion) ============ */
 const quiet=()=>{const A=G.an[0],B=G.np>1?(foes(A).sort((p,q)=>dist(A,p)-dist(A,q))[0]||G.an[1]):G.an[1],calm=a=>a.st==='stalk'||a.st==='face'||a.st==='rest',last=G.atk.length?G.t-G.atk[G.atk.length-1].t:9,far=dist(A,B)>11&&!A.act&&!B.act&&!['bite','gore','stag'].includes(A.st)&&!['bite','gore','stag'].includes(B.st);return(calm(A)&&calm(B)||far)&&last>.8&&!G.fx.length};
 window.__init=(pair,seed,opt)=>{OPT=opt||{};newGame(pair,seed);let n=0;const Q=[];while(!G.over&&n++<1e5){Q[G.n]=quiet();step()}REM=new Array(Q.length+1).fill(0);for(let i=Q.length-1;i>=0;i--)REM[i]=Q[i]?REM[i+1]+1:0;
@@ -519,16 +491,11 @@ window.__frame=()=>{FR++;if(FR===1){EV('go');EV('roar')}
   if(G.over){PH={f0:FR,lin:G.pl!=null&&G.how!=='ESCAPED'?46:14,c1:OPT.c1||94,c2:OPT.c2!=null?OPT.c2:190,rp:G.dec>=0&&G.how!=='ON CONDITION'&&!OPT.norp?RPF:0};SW=0}}
  else if(PH){if(PH.rp&&FR-PH.f0>=PH.lin){const j=FR-PH.f0-PH.lin;if(j===0)EV('replay');if(j===RPB*2){const d=G.atk[G.dec];EV('rhit',{kind:d.kind,f:Math.round(d.f)})}if(j<PH.rp){REPLAY=j;draw();return false}REPLAY=-1;PH.rp=0;PH.f0=FR-PH.lin}const k=FR-PH.f0;if(k<PH.lin){for(const f of G.fx)f.age+=1/60;G.fx=G.fx.filter(f=>f.age<.7);for(const a of G.an)a.gT-=1/30}if(k===PH.lin)EV('slam');if(k===PH.lin+PH.c1)EV('ui')}
  draw();return!!PH&&FR-PH.f0>=PH.lin+PH.c1+PH.c2};
-window.__dbg=()=>G;window.__inp=INP;window.__stepN=n=>{for(let i=0;i<n&&!G.over;i++)step();return G.over};window.__game=(pair,seed,side,dif)=>{OPT={norp:1,c1:54,c2:0,hook:'FIGHT!'};newGame(pair,seed);G.pl=side;OPT.sub='YOU: '+G.an[side].s.disp;G.dif=dif||'normal';RS2=seed*977+1;REM=[];ATKN=[];ENDN=1e9;PLAN=[];FR=0;draw();return true};window.__sy=x=>sy(x);window.__l2s=(x,y)=>l2s(x,y);window.__sheet=(i,o)=>{const a0=G.an[i],c=mkc(o.w||120,o.h||120),x=c.getContext('2d',{willReadFrequently:true});const p=Object.assign(Object.create(a0),{x:0,y:0,h:o.hd||0,look:o.look||0,tb:o.tb||0,wk:o.wk||0,v:o.v||0,st:o.st||'stalk',stT:o.stT||0,gT:0,down:!!o.dead});if(o.fr!=null)FR=o.fr;drawAnimal(x,p,o.sc||6,false,(o.w||120)/2,(o.h||120)/2);pixelize(x,o.w||120,o.h||120,true);return o.cv?c:c.toDataURL()};window.__meta=()=>({frames:FR,summary:G.over?summary():null,events:EVL});
-/* viewer mode: when a person opens the page (the renderer sets window.__noauto), play fights in a loop; tap for another seed */
-if(!window.__noauto){let seed=59,last=0,go=false;const start=()=>{try{window.__init('trex-trike',seed,{ep:1});go=true}catch(e){X.fillStyle='#fff';X.font='40px sans-serif';X.fillText('Engine error: '+e.message,60,300)}};
- const loop=t=>{requestAnimationFrame(loop);if(!go||t-last<33)return;last=t;if(window.__frame()){seed=1+(seed*7+11)%120;start()}};
- const boot=()=>{start();requestAnimationFrame(loop)};Promise.race([Promise.all([document.fonts.load(PS(8)),document.fonts.load(JR(10))]),new Promise(r=>setTimeout(r,2500))]).then(boot,boot);
- cv.addEventListener('click',()=>{seed=1+(seed*7+11)%120;start()})}
+window.__dbg=()=>G;window.__inp=INP;window.__stepN=n=>{for(let i=0;i<n&&!G.over;i++)step();return G.over};window.__game=(pair,seed,side,dif)=>{OPT={norp:1,c1:54,c2:0,hook:'Fight'};newGame(pair,seed);G.pl=side;OPT.sub='YOU: '+G.an[side].s.disp;G.dif=dif||'normal';RS2=seed*977+1;REM=[];ATKN=[];ENDN=1e9;PLAN=[];FR=0;draw();return true};window.__sy=x=>sy(x);window.__l2s=(x,y)=>l2s(x,y);window.__sheet=(i,o)=>{const a0=G.an[i],c=mkc(o.w||120,o.h||120),x=c.getContext('2d',{willReadFrequently:true});const p=Object.assign(Object.create(a0),{x:0,y:0,h:o.hd||0,look:o.look||0,tb:o.tb||0,wk:o.wk||0,v:o.v||0,st:o.st||'stalk',stT:o.stT||0,gT:0,down:!!o.dead});if(o.fr!=null)FR=o.fr;drawAnimal(x,p,o.sc||6,false,(o.w||120)/2,(o.h||120)/2);pixelize(x,o.w||120,o.h||120,true);return o.cv?c:c.toDataURL()};window.__meta=()=>({frames:FR,summary:G.over?summary():null,events:EVL});
 })();
 </script>
 <link rel="stylesheet" href="app.css">
 <div id="ui"><div id="stick"></div><div id="base"></div><div id="knob"></div>
-<button class="btn" id="run">RUN</button><button class="btn" id="bite">BITE</button>
+<button class="btn" id="run">Run</button><button class="btn" id="bite">Bite</button>
 <div id="menu"></div></div>
 <script src="app.js"></script></body></html>
