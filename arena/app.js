@@ -96,16 +96,18 @@ function pickFoe() { const s = screen('pick', el('div', 'page')), top = el('div'
 
 // 4. the dinosaur tree: three branches, light to heavy. Research from hunts hatches new species; it can never be bought.
 const COST = { cerato: 150, allo: 300, trex: 500, spino: 500, anky: 400, trike: 400 };
+// Four or five species in every box (Domas, 23 Dec); the names of the later ones are a proposal, easy to change here:
+// 'key' = playable, '?key' = planned, shown as that model's outline, '?' = planned, no model yet.
 const TREE = [
-  { t: 'HUNTERS', nodes: [['cerato', '?utah'], ['allo', '?anax', '?'], ['trex', '?giga', '?carcha', '?acro', '?tyranno']] },
-  { t: 'RIVER', nodes: [['?'], ['?bary', '?sucho'], ['spino', '?deino']] },
-  { t: 'HORNS AND ARMOUR', nodes: [['?'], ['?stego', '?'], ['anky', 'trike']] }]; // a proposal, easy to change: 'key' = playable, '?key' = planned, shown as that model's outline, '?' = planned, no model yet
+  { t: 'HUNTERS', nodes: [['cerato', '?utah', '?', '?'], ['allo', '?', '?', '?'], ['trex', '?giga', '?carcha', '?acro', '?tyranno']] }, // light: Nanotyrannus, Cryolophosaurus; middle: Carnotaurus, Yutyrannus, Maip
+  { t: 'RIVER', nodes: [['?', '?', '?', '?'], ['?bary', '?sucho', '?', '?'], ['spino', '?deino', '?', '?']] }, // light: Dilophosaurus, Koolasuchus, Kaprosuchus, Irritator; middle: Sarcosuchus, Ouranosaurus; heavy: Deinocheirus, Lurdusaurus
+  { t: 'HORNS AND ARMOUR', nodes: [['?', '?', '?', '?'], ['?stego', '?', '?', '?', '?'], ['anky', 'trike', '?', '?']] }]; // light: Pachycephalosaurus, Zuniceratops, Scelidosaurus, Huayangosaurus; middle: Styracosaurus, Pachyrhinosaurus, Iguanodon, Euoplocephalus; heavy: Therizinosaurus, Edmontosaurus
 // open: the lightest playable one of its branch, or next to one you have raised
 function isOpen(k) { const rows = TREE.find(b => b.nodes.flat().includes(k)).nodes.map(r => r.filter(x => DINO[x])).filter(r => r.length), i = rows.findIndex(r => r.includes(k)); return i === 0 || [i - 1, i, i + 1].some(j => rows[j] && rows[j].some(x => ALL[x])) }
 const canHatch = k => DINO[k] && !ALL[k] && isOpen(k) && RP >= COST[k];
 function tree() { const s = screen('tree', el('div', 'page')), top = el('div', 'top'), g = el('div', 'tree'); alone(); menu.onclick = null; top.append(button('BACK', home), el('h2', '', 'DINOSAUR TREE'), el('b', 'tag', 'RESEARCH ' + RP)); s.append(top, el('small', '', 'Hunts earn research. Research hatches a new species. New dinosaurs are different, not stronger, and research is never sold. LATER means it is not in the beta yet.'), g);
   g.append(el('span', 'corner0')); TREE.forEach(b => g.append(el('div', 'hd', b.t)));
-  [['LIGHT', 'under 1 t'], ['MIDDLE', '1 to 5 t'], ['HEAVY', 'over 5 t']].forEach(([w, kg], r) => { g.append(el('div', 'wt', w + '<br>' + kg)); TREE.forEach(b => { const cell = el('div', 'cell' + (r === 2 ? ' last' : '')); g.append(cell); b.nodes[r].forEach(k => cell.append(node(k))) }) }) }
+  [['LIGHT', 'under 1 t'], ['MIDDLE', '1 to 5 t'], ['HEAVY', 'over 5 t']].forEach(([w, kg], r) => { g.append(el('div', 'wt', w + '<br>' + kg)); TREE.forEach(b => { const cell = el('div', 'cell' + (r === 2 ? ' last' : '') + (b.nodes[r].length > 4 ? ' five' : '')); g.append(cell); b.nodes[r].forEach(k => cell.append(node(k))) }) }) }
 function node(k) { if (!DINO[k]) { const b = button('', () => {}, 'node soon'); b.disabled = true; if (k.length > 1) b.append(pic(k.slice(1), 3, 240, 130, '#3d4954')); b.append(el('b', k.length > 1 ? 'q' : 'q0', '?'), el('span', '', 'LATER')); return b }
   const D = DINO[k], own = ALL[k], seen = own || SEEN.includes(k), can = canHatch(k), b = button('', null, 'node ' + (own ? '' : can ? 'can' : 'lock'));
   b.append(pic(k, own ? stageOf(own) : 3, 240, 130, own ? '' : can ? '#8d7a3a' : '#5a6874'), el('b', seen ? '' : 'q', seen ? D.name : '?'));

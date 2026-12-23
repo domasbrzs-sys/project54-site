@@ -57,12 +57,12 @@ body:not(.play) .btn,body:not(.play) #stick,body:not(.play) #c{visibility:hidden
 .foe canvas,.node canvas{width:100%;height:auto;image-rendering:auto}
 .foe .tag,.node .tag{position:absolute;right:8px;top:8px}
 .foe em{font-style:normal;font-size:9px}.e0{color:#8fce6a}.e1{color:#e8c440}.e2{color:#ef8a63}
-.tree{display:grid;grid-template-columns:auto 1.5fr 1fr 1fr;gap:12px;flex:1;align-items:stretch}
+.tree{display:grid;grid-template-columns:auto repeat(3,1fr);gap:12px;flex:1;align-items:stretch}
 .tree .hd{text-align:center;color:var(--gold);align-self:end}.tree .wt{align-self:center;font-size:9px;line-height:1.7;color:var(--dim);width:74px}
 .cell{display:flex;flex-wrap:wrap;gap:8px;border-radius:12px;background:rgba(17,24,31,.7);padding:8px;min-height:132px;position:relative}
 .cell:not(.last)::after{content:"";position:absolute;left:50%;bottom:-13px;width:4px;height:13px;margin-left:-2px;background:var(--line)}
-#menu .node{flex:1 1 30%;min-width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:8px 6px;position:relative;font-size:9px}
-.node canvas{max-width:190px}.node b{font-size:11px}#menu .node .q0{font-size:26px;color:#5a6874}#menu .node .q{position:absolute;left:0;right:0;top:20%;font-size:26px;color:#f2e6c8;text-shadow:0 2px 0 #0b1015,0 0 8px #0b1015}
+#menu .node{flex:1 1 40%;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:8px 6px;position:relative;font-size:9px}
+#menu .five .node{flex-basis:30%}.node canvas{max-width:124px}.node b{font-size:11px}#menu .node .q0{font-size:26px;color:#5a6874}#menu .node .q{position:absolute;left:0;right:0;top:20%;font-size:26px;color:#f2e6c8;text-shadow:0 2px 0 #0b1015,0 0 8px #0b1015}
 #menu .node.lock{border-color:#4b5560}#menu .node.can{border-color:var(--gold);background:#3a3210}#menu .node.soon{border-style:dashed;border-color:#3a434c;opacity:.75}
 
 /* Pangaea */
