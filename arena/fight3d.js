@@ -152,7 +152,7 @@ export function initFight3(env) {
 
   /* ---------- one frame ---------- */
   let slow = 0, lastT = 0;
-  function pace() { const now = performance.now(), dt = now - lastT; lastT = now; if (dt > 20 && dt < 400) slow = slow * .95 + dt * .05; if (slow > 52 && tier < 2 && fr > 60 && fr % 45 === 0) { tier++; size(); slow = 40 } }
+  function pace() { const now = performance.now(), dt = now - lastT; lastT = now; if (dt > 20) slow = slow * .95 + Math.min(dt, 300) * .05; if (slow > 52 && tier < 2 && fr % 30 === 0) { tier++; size(); slow = 40 } }
   function draw(phase = {}) { if (lost) return false; endShow(); world(); fr++; refine(); if (!phase.still) pace(); animals(phase.walk); camera(phase); marks(); ground(); GFX.tick(); if (window.__f3skip) return true; paint(W.kind !== 'dry' && [...M.keys()].some(a => [-.4, 0, .4].some(f => W.wet(a.x + Math.cos(a.h) * a.s.len * f, a.y + Math.sin(a.h) * a.s.len * f)))); return true }
   function paint(swim, ghost = true) { R.info.reset(); R.setRenderTarget(null); R.setClearColor(0x1c2a16, 1); R.clear(); R.clippingPlanes = DRYLAND; R.render(W.low, cam);
     R.setRenderTarget(RT); R.setClearColor(0, 0); R.clear(); W.main.overrideMaterial = SH; W.props.visible = tier < 2; R.render(W.main, cam); W.props.visible = true; W.main.overrideMaterial = null; R.setRenderTarget(null); R.render(shS, cam);
@@ -166,7 +166,7 @@ export function initFight3(env) {
   // o: { actors: [{ key, st, len, x, z, h, state, u, v, look, graze, lie }], x, z (ground point looked at), s (logical px per metre), cx, cy (where it sits, 0..1 of the window), yaw }
   const CAST = new Map(); let shown = false;
   function endShow() { if (!shown) return; shown = false; for (const m of CAST.values()) { W.main.remove(m); free(m) } CAST.clear() }
-  function show(t, o) { if (lost) return false; const W0 = W; world(); if (W0 !== W) CAST.clear(); if (!shown) { shown = true; for (const [a, e] of M) { W.main.remove(e.m); free(e.m); M.delete(a) } cs = null } fr++; refine();
+  function show(t, o) { if (lost) return false; const W0 = W; world(); if (W0 !== W) CAST.clear(); if (!shown) { shown = true; for (const [a, e] of M) { W.main.remove(e.m); free(e.m); M.delete(a) } cs = null } fr++; refine(); pace();
     const use = new Set(); o.actors.forEach((a, i) => { const id = i + a.key + a.st; use.add(id); let m = CAST.get(id); if (!m) { m = LIFE.theropod(a.key, a.st); W.main.add(m); CAST.set(id, m) } m.scale.setScalar(a.len / LIFE.SPEC[a.key].len); m.position.set(a.x, W.gy(a.x, a.z), a.z); m.rotation.y = -a.h; LIFE.act(m, { look: a.look || 0, graze: a.graze || 0, lie: a.lie || 0 }); LIFE.pose(m, t + i * 1.7, a.state || 'idle', a.u || 0, (a.v || 0) * LIFE.SPEC[a.key].len / a.len) });
     for (const [id, m] of CAST) if (!use.has(id)) { W.main.remove(m); free(m); CAST.delete(id) }
     W.gm.uniforms.t.value = fr / 30; aim(o.x, o.z, o.yaw, o.s, (o.cx ?? .5) * VW, (o.cy ?? .5) * VH); cs = null; for (const k of ['prints', 'blood', 'splash', 'bits', 'spark']) done(W[k], 0); if (!window.__f3skip) paint(false, false); return true }
