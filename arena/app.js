@@ -123,7 +123,8 @@ function pangaea() { const s = screen('pangaea', el('div')), t = el('div', 'isl'
     look(t => { paint(M.frame(t)); const L = M.labels(); L.others.forEach((q, i) => put(hits[i], q)); L.mine.forEach((q, i) => put(mine[i], { x: q.x, y: q.y - i * .045 })); if (sel != null && !tSel) tSel = t; const i = sel != null && t - tSel < 5 ? sel : Math.floor(t / 3.2) * 5 % L.others.length, q = L.others[i]; if (sel != null && t - tSel >= 5) sel = null; const h = q.t + (q.by ? '<br>requested by ' + q.by : ''); if (tip.innerHTML !== h) tip.innerHTML = h; put(tip, q) }) }) }
 
 // 6. settings: codes, save code, stats, links
-function settings() { const s = screen('settings', el('div', 'page')), top = el('div', 'top'), c = el('div'); alone(); menu.onclick = null; c.style.cssText = 'display:flex;flex-direction:column;gap:14px;max-width:460px;width:100%;margin:0 auto'; top.append(button('BACK', home), el('h2', '', 'SETTINGS')); s.append(top, c); drawCodes(c); drawSave(c); drawFoot(c) }
+function settings() { const s = screen('settings', el('div', 'page')), top = el('div', 'top'), c = el('div'); alone(); menu.onclick = null; c.style.cssText = 'display:flex;flex-direction:column;gap:14px;max-width:460px;width:100%;margin:0 auto'; top.append(button('BACK', home), el('h2', '', 'SETTINGS')); s.append(top, c); drawCodes(c); drawSave(c); drawFoot(c);
+  let sure = 0; const b = button('START OVER', () => { if (!sure++) { b.textContent = 'ERASE ALL DINOSAURS AND RESEARCH? TAP AGAIN'; return } for (const k of ['ma_dino', 'ma_dinos', 'ma_rp', 'ma_seen']) LSset(k, null); location.reload() }, 'link'); c.append(b) }
 
 /* ---------- cards over a picture ---------- */
 // first meeting: the discovery card, with the animal next to a person at the same scale
