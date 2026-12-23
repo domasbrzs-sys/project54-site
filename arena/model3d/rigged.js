@@ -1,11 +1,12 @@
 // Mesozoic Arena: the reel engine's rigged models (rig3d.js + sculpt.js, copied unchanged from the reel engine)
 // behind the same small API the game's scenes used with the chunky models (dino3d.js):
-//   theropod(key) -> Object3D, pose(root, t, state, u, v), SPEC[key].{len, hip, quad}
+//   theropod(key, stage) -> Object3D, pose(root, t, state, u, v), SPEC[key].{len, hip, quad}
 // plus calm-life controls the fight rig doesn't have: act(root, {look, graze, lie}).
 // The scene moves and turns the returned group; inside it the rig walks on the spot with planted feet.
-// rig3d.js / sculpt.js are owned by the models thread: re-copy them from engine/model3d/, never edit them here.
+// rig3d.js / sculpt.js, quad3d.js, ank3d.js and hides.js are owned by the models thread: re-copy them from engine/model3d/, never edit them here.
 import * as THREE from './three.module.min.js';
-import { build, Animator, RIG, RIGQ } from './rig3d.js';
+import { Animator, RIG, RIGQ } from './rig3d.js';
+import { buildYoung } from './young.js';
 
 // game keys -> rig keys (the chunky set named two animals differently)
 export const KEYMAP = { carcharo: 'carcha', deinosuchus: 'deino', tyrannotitan: 'tyranno', acro: 'acro' };
@@ -15,8 +16,9 @@ export const has = k => !!sheet(k);
 export const SPEC = new Proxy({}, { get: (_, k) => { const R = sheet(k); return R && { len: R.len, hip: R.quad ? Math.max(R.hipH, R.shH || 0) : R.hipH, quad: !!R.quad } } });
 
 const flat = () => 0;
-export function theropod(key) {
-  const inner = build(rk(key)), outer = new THREE.Group(); outer.add(inner);
+// st: growth stage 0..3 (young.js), adult when left out
+export function theropod(key, st = 3) {
+  const inner = buildYoung(rk(key), st), outer = new THREE.Group(); outer.add(inner);
   const an = new Animator(inner);
   outer.userData = { rig: 1, key, an, j: inner.userData.j, S: SPEC[key], a: { x: 0, y: 0, h: 0, v: 0, look: 0, tb: 0, down: false }, t: null, ctl: { look: 0, graze: 0, lie: 0 }, sm: { look: 0, graze: 0, lie: 0 } };
   outer.traverse(o => { o.frustumCulled = false });
@@ -24,10 +26,6 @@ export function theropod(key) {
 }
 // set the calm-life controls before pose(): look -1..1 (head turn), graze 0..1 (head to the ground), lie 0..1 (lie down)
 export function act(root, c) { Object.assign(root.userData.ctl, c) }
-// growth: young animals get bigger heads (same rule as the chunky models), frills grow in
-const GF = [.45, .65, .85, 1];
-export function grow(root, key, st) { const j = root.userData.j, g = GF[st] ?? 1; if (j.head) j.head.scale.setScalar(1 + (1 - g) * .6); if (j.frill) j.frill.scale.setScalar(.55 + .45 * g) }
-
 // st: idle | walk | wind | bite | grip (u = 0..1 inside it), v = walking speed in metres a second
 export function pose(root, t, st = 'idle', u = 0, v = 0) {
   const D = root.userData, an = D.an, a = D.a, c = D.ctl, s = D.sm; D.ctl = { look: 0, graze: 0, lie: 0 };/* controls set after a pose() call hold for the next one */

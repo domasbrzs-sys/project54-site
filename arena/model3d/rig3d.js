@@ -4,6 +4,8 @@
 // Units: metres. Animal space: +x forward, +y up, +z to the animal's right. Origin = the sim body centre on the ground.
 import * as THREE from './three.module.min.js';
 import { sculpt, updateSculpt } from './sculpt.js';
+import { sculptQ, updateQ } from './quad3d.js';
+import { sculptAnk, updateAnk, ankLeg } from './ank3d.js';
 
 const GRAD = (() => { const d = new Uint8Array([78, 78, 78, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
   const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t })();
@@ -32,11 +34,13 @@ export const RIG = {
     neck: [[1.85, 3.3], [2.5, 3.9], [3.05, 4.1]], neckR: [.86, .76, .68], skull: { l: 1.5, h: 1.0, w: .9, snoutH: .72, snoutW: .52, deep: 1 }, jawL: 1.35,
     tail: { n: 12, L: 6.1, r0: .72, r1: .06, lift: .12 }, arm: [.55, .45], armX: 1.75, armY: 2.75,
     col: { b: 0x7f9a3a, d: 0x4e6426, l: 0xb6c86c, belly: 0xcfc98e, eye: 0xffe14a, mouth: 0x9c2a24, teeth: 0xf4efe0, mark: 0x3e4c1c, claw: 0x2a2418 }, marks: 'spots' },
-  spino: { swim: 1, len: 14, hipX: -.3, hipH: 2.45, hipW: .42, leg: [.98, .98, .58, .55], legR: [.38, .26, .16], swing: .34, stepH: .32,
+  spino: { sculpt: 1, fingers: 3, thumb: 2.4, swim: 1, len: 14, hipX: -.3, hipH: 2.45, hipW: .42, leg: [.98, .98, .58, .55], legR: [.38, .26, .16], swing: .34, stepH: .32,
     trunk: { x: 1.35, y: 2.55, l: 2.25, h: .7, w: .62 }, chest: { x: 2.7, y: 2.3, l: .95, h: .62, w: .55 }, hipsBlob: { l: .8, h: .66, w: .56 },
-    neck: [[3.3, 2.6], [4.3, 3.15], [5.3, 3.3]], neckR: [.5, .4, .32], skull: { l: 1.7, h: .42, w: .34, snoutH: .24, snoutW: .2, long: 1 }, jawL: 1.55,
-    tail: { n: 9, L: 6.7, r0: .5, r1: .06, lift: .05, fin: [1.38, .97, .87] }, arm: [.75, .7], armX: 2.75, armY: 2.15,
-    sail: { x0: -.4, x1: 3.2, h: 1.9, peak: .45 },
+    neck: [[3.3, 2.6], [4.3, 3.15], [5.3, 3.3]], neckR: [.5, .4, .32], skull: { l: 1.7, h: .42, w: .34, snoutH: .24, snoutW: .2, long: 1, spino: 1 }, jawL: 1.55,
+    tail: { n: 9, L: 5.5, r0: .5, r1: .06, lift: .05, fin: [1.38, .97, .87] }, arm: [.75, .7], armX: 2.75, armY: 2.15,
+    /* v0.51 sail outline [x, height over the back]: rises steeply behind the neck, highest over the middle of the trunk, falls over the hips into the tail
+       paddle (Sereno et al. 2022: trunk sail 3.53 m long at the base, 1.93 m deep; tail 1.38 / .97 / .87 m deep) */
+    sail: { x0: -.4, x1: 3.2, h: 1.9, peak: .45, pts: [[-1.15, .2], [-.85, .55], [-.45, .78], [.05, 1.08], [.6, 1.5], [1.15, 1.8], [1.65, 1.84], [2.1, 1.7], [2.5, 1.36], [2.82, .86], [3.02, .38], [3.14, 0]] }, hide: 'scale', keelSz: 0, lvl: 1,
     col: { b: 0x3f8088, d: 0x285a60, l: 0x6eaeb2, belly: 0xb8d0c0, eye: 0xffe14a, mouth: 0x9c2a24, teeth: 0xf4efe0, mark: 0x244c52, claw: 0x1e2420, sail: 0xc8603a, sail2: 0xf0a050 }, marks: 'bands' }
 };
 
@@ -44,18 +48,19 @@ export const RIG = {
    scaled to their length (k), hip height (fh), build (t, from mass / length^3) and their own skull, neck, arm and tail proportions */
 function theropodRig(o) {
   const B = RIG.trex, k = o.len / B.len, q0 = k, fh = o.fh ?? 1, t = o.t ?? 1, nl = o.nl ?? 1, tl = o.tl ?? 1, hipH = B.hipH * k * fh;
-  const Y = y => hipH + (y - B.hipH) * k * t, X = x => x * k, r = v => v * k * t;
+  const Y = y => hipH + (y - B.hipH) * k * t, X = x => x * k + (o.ox ?? 0) /* v0.41: o.ox shifts the body so it sits on the sim hitboxes */, r = v => v * k * t;
   const sk = o.skull, L = o.len;
-  const R = { len: L, hipX: X(B.hipX), hipH, hipW: r(B.hipW), leg: B.leg.map(v => v * k * fh), legR: B.legR.map(v => v * k * t * (o.lt ?? 1)), swing: B.swing * Math.sqrt(k * fh) / Math.sqrt(1) * (o.sw ?? 1), stepH: B.stepH * k * fh,
+  const R = { len: L, hipX: X(B.hipX), hipH, hipW: r(B.hipW) * (o.hw ?? 1), leg: B.leg.map((v, i) => v * k * fh * (o.lr ? o.lr[i] ?? 1 : 1)) /* v0.51 o.lr: thigh / shin / metatarsus proportions */, legR: B.legR.map(v => v * k * t * (o.lt ?? 1)), swing: B.swing * Math.sqrt(k * fh) / Math.sqrt(1) * (o.sw ?? 1), stepH: B.stepH * k * fh,
     trunk: { x: X(B.trunk.x), y: Y(B.trunk.y), l: X(B.trunk.l) * (o.tlen ?? 1), h: r(B.trunk.h) * (o.th ?? 1), w: r(B.trunk.w) * (o.tw ?? 1) },
     chest: { x: X(B.chest.x), y: Y(B.chest.y), l: X(B.chest.l), h: r(B.chest.h) * (o.th ?? 1), w: r(B.chest.w) * (o.tw ?? 1) },
     hipsBlob: { l: X(B.hipsBlob.l), h: r(B.hipsBlob.h), w: r(B.hipsBlob.w) },
     neck: B.neck.map(([x, y]) => [X(B.chest.x) + (x - B.chest.x) * k * nl, Y(B.chest.y) + (y - B.chest.y) * k * nl * (o.nu ?? 1)]), neckR: B.neckR.map(v => r(v) * (o.nr ?? 1)),
-    skull: { l: sk[0] * L, h: sk[1] * L, w: sk[2] * L, snoutH: sk[3] * L, snoutW: sk[4] * L, deep: o.deep ? 1 : 0, long: o.long ? 1 : 0, horn: o.horn && o.horn * L, brow: o.brow && o.brow * L, wedge: o.wedge ? 1 : 0, nasal: o.nasal, teeth: o.teeth ?? 1 },
+    skull: { l: sk[0] * L, h: sk[1] * L, w: sk[2] * L, snoutH: sk[3] * L, snoutW: sk[4] * L, deep: o.deep ? 1 : 0, long: o.long ? 1 : 0, spino: o.spino ? 1 : 0, horn: o.horn && o.horn * L, brow: o.brow && o.brow * L, wedge: o.wedge ? 1 : 0, nasal: o.nasal, teeth: o.teeth ?? 1, nhorn: o.nhorn },
     jawL: sk[0] * L * (o.jaw ?? .9),
-    tail: { n: o.tn ?? 11, L: B.tail.L * k * tl, r0: r(B.tail.r0) * (o.tr ?? 1), r1: Math.max(.02, B.tail.r1 * k), lift: B.tail.lift * (o.tli ?? 1) },
+    tail: { n: o.tn ?? 11, L: B.tail.L * k * tl, r0: r(B.tail.r0) * (o.tr ?? 1), r1: Math.max(Math.min(.02, .07 * k), B.tail.r1 * k), lift: B.tail.lift * (o.tli ?? 1) },
     arm: [o.arm[0] * L, o.arm[1] * L], armX: X(B.armX) * (o.ax ?? 1), armY: Y(B.armY),
-    col: o.col, sculpt: o.sculpt, fingers: o.fingers, hideL: o.hideL, marks: o.marks || 'spots', feath: o.feath, osteo: o.osteo, sickle: o.sickle, swim: o.swim, q: q0, scu: o.scu ?? .7 };
+    col: o.col, sculpt: o.sculpt, fingers: o.fingers, thumb: o.thumb, tlc: o.tlc, ridge: o.ridge, hideL: o.hideL, marks: o.marks || 'spots', feath: o.feath, osteo: o.osteo, sickle: o.sickle, swim: o.swim, q: q0, scu: o.scu ?? .7,
+    hide: o.hide ?? 'scale', keelSz: o.keelSz ?? 0, keelRow: o.keelRow, rdg: o.rdg, wings: o.wings, lvl: 1, lips: o.spino ? 0 : 1 } /* v0.51: small scales; no keeled plates along the back unless the fossils show them (Ceratosaurus) */;
   if (o.sail) R.sail = { x0: X(o.sail[0]), x1: X(o.sail[1]), h: o.sail[2] * L, peak: o.sail[3] ?? .45 };
   if (o.claw) R.handClaw = o.claw * L;
   return R }
@@ -67,25 +72,31 @@ function skinPat(R, x, a, cy) { const m = R.marks, q = R.q ?? 1; if (!m || R.qua
 const C0 = { eye: 0xffe14a, mouth: 0x9c2a24, teeth: 0xf4efe0, claw: 0x2a2418 };
 Object.assign(RIG, {
   /* skull: [length, height, width, snout height, snout width] as fractions of body length */
-  allo: theropodRig({ len: 8.5, fh: 1.07, t: .74, th: .8, tw: .8, nl: 1.3, tl: 1.05, skull: [.112, .05, .034, .038, .02], arm: [.066, .056], claw: .024, brow: .03, wedge: 1, nasal: 'crest', scu: .5, marks: 'bands',
+  /* v0.51 (Domas 22 Dec: "review ALL 3D models, make them more scientifically accurate"): proportions checked against published measurements;
+     sources per animal in docs/model-accuracy.md. lr [1.15, .94, .86] = allosauroid / ceratosaur / spinosaurid legs with a femur longer than the tibia */
+  allo: theropodRig({ sculpt: 1, fingers: 3, ox: .3, hw: 1.5, len: 8.5, fh: 1.06, lr: [1.06, .87, .79], t: .74, th: .8, tw: .8, nl: 1.3, nu: .8, tlc: .6, tl: .82, skull: [.108, .05, .034, .038, .02], arm: [.05, .042], claw: .026, brow: .03, wedge: 1, nasal: 'crest', marks: 'bands',
     col: { ...C0, b: 0xb5583a, d: 0x7a3624, l: 0xe08a64, belly: 0xe8c29a, mark: 0x5a2016, horn: 0xf0c040 } }),
-  anax: theropodRig({ len: 12, fh: 1.0, t: .8, th: .88, tw: .86, nl: 1.22, tl: 1.05, skull: [.108, .05, .035, .036, .021], arm: [.056, .048], claw: .018, brow: .026, wedge: 1, nasal: 'crest', marks: 'spots', scu: .5,
+  anax: theropodRig({ sculpt: 1, fingers: 3, ox: .75, hw: 1.25, hideL: 1.2, len: 12, fh: 1.0, lr: [1.09, .89, .82], t: .8, th: .86, tw: .86, nl: 1.24, nu: .85, tl: .98, skull: [.108, .051, .035, .038, .021], arm: [.047, .04], claw: .022, brow: .026, wedge: 1, nasal: 'crest', marks: 'spots',
     col: { ...C0, b: 0x7a6248, d: 0x4e3c2a, l: 0xa88a68, belly: 0xd8c4a0, mark: 0x5a2a1a, horn: 0xd86a2a } }),
-  giga: theropodRig({ len: 12.5, fh: .92, t: .96, th: 1.2, tw: 1.16, tr: 1.15, nl: .92, skull: [.175, .046, .028, .036, .018], arm: [.03, .026], brow: .01, scu: .22, wedge: 1, nasal: 'rug', teeth: 1.3, marks: 'spots',
+  giga: theropodRig({ sculpt: 1, fingers: 3, ox: 1.05, len: 12.5, fh: .92, lr: [1.17, .93, .84], t: .96, th: .98, tw: 1.0, tr: 1.0, nl: 1.05, nu: .95, nr: .84, tl: .92, hideL: 1.15, skull: [.13, .056, .03, .047, .021], arm: [.029, .02], brow: .01, wedge: 1, nasal: 'rug', teeth: 1.3, marks: 'spots',
     col: { ...C0, b: 0x8a7a62, d: 0x5a4c3a, l: 0xb8a88a, belly: 0xd8ccb0, mark: 0x46382a, horn: 0xa85a3a } }),
-  carcha: theropodRig({ len: 12, fh: 1.07, t: .82, th: .88, tw: .84, nl: 1.14, skull: [.13, .066, .032, .06, .022], arm: [.028, .024], brow: .018, scu: .35, wedge: 1, nasal: 'rug', teeth: 2.1, marks: 'stripes',
+  carcha: theropodRig({ sculpt: 1, fingers: 3, ox: .75, hw: 1.15, hideL: 1.05, len: 12, fh: 1.03, lr: [1.17, .93, .84], t: .86, th: .92, tw: .92, nl: 1.12, nu: .9, nr: .88, tl: .96, skull: [.132, .06, .029, .048, .017], arm: [.029, .02], brow: .018, wedge: 1, nasal: 'rug', teeth: 1.7, marks: 'stripes',
     col: { ...C0, b: 0xc8a060, d: 0x8a6a3a, l: 0xe6c48a, belly: 0xf0dcb0, mark: 0x5a3a1a, horn: 0xb84a2a } }),
-  tyranno: theropodRig({ sculpt: 1, fingers: 3, hideL: 1.22, len: 11.6, fh: 1.0, t: .92, th: .74, tw: .74, nl: 1.12, nu: .8, nr: .88, tr: 1.0, skull: [.165, .066, .034, .058, .022], arm: [.05, .045], brow: .014, scu: .35, wedge: 1, nasal: 'rug', teeth: 1.6, lt: .85, marks: 'spots',
+  tyranno: theropodRig({ sculpt: 1, fingers: 3, hideL: 1.22, ox: .55, len: 11.6, fh: 1.0, lr: [1.17, .93, .84], t: .92, th: .82, tw: .82, nl: 1.2, nu: .85, nr: .86, tr: 1.0, skull: [.138, .058, .031, .05, .021], arm: [.03, .021], brow: .014, wedge: 1, nasal: 'rug', teeth: 1.4, lt: .9, marks: 'spots', rdg: { neck: .004, chest: .008, mid: .01, trunk: .012, hip: .016, tail: .018, end: .5 },
     col: { ...C0, b: 0x8a4a4a, d: 0x5a2e2e, l: 0xb87070, belly: 0xdcc0a8, mark: 0x3e1c1c, horn: 0x5a3020 } }),
-  acro: theropodRig({ len: 11.3, fh: .98, t: 1.0, nl: 1.02, skull: [.115, .052, .036, .04, .022], wedge: 1, arm: [.04, .034], brow: .012, marks: 'spots', sail: [-2.2, 3.4, .075, .4],
-    col: { ...C0, b: 0x6a8a4a, d: 0x44602e, l: 0x98b870, belly: 0xd8d8a8, mark: 0x2e4420, horn: 0x8a5a30, sail: 0x50703a, sail2: 0x8aa860 } }),
-  sucho: theropodRig({ len: 10, fh: .93, t: .83, nl: 1.25, nu: .7, tl: 1.05, skull: [.15, .032, .026, .02, .016], jaw: .97, long: 1, arm: [.075, .065], claw: .035, marks: 'bands', sail: [-.6, 2.4, .035, .5],
-    col: { ...C0, b: 0x6a8a5a, d: 0x44603a, l: 0x9ab888, belly: 0xd0d8b0, mark: 0x2a3a20, horn: 0xc8a040, sail: 0x8a6a3a, sail2: 0xc8a060 } }),
-  cerato: theropodRig({ osteo: 1, len: 6.5, fh: 1.1, t: .78, nl: 1.1, tl: 1.1, tr: 1.3, skull: [.125, .058, .03, .044, .02], arm: [.026, .022], horn: .055, brow: .024, scu: 1.25, teeth: 1.8, nasal: 'rug', marks: 'stripes',
-    col: { ...C0, b: 0xa87e34, d: 0x6e5020, l: 0xd4ac56, belly: 0xe6d29a, mark: 0x2e2010, horn: 0xe0402a } }),
-  utah: theropodRig({ len: 6, fh: 1.0, t: .66, nl: 1.15, tl: 1.12, skull: [.09, .045, .03, .03, .02], arm: [.075, .07], claw: .03, feath: 1, sickle: .04, marks: 'bands',
+  acro: theropodRig({ sculpt: 1, fingers: 3, ox: .65, hw: 1.1, hideL: 1.15, len: 11.3, fh: .98, lr: [1.17, .93, .84], t: .94, th: .84, tw: .9, nl: 1.22, nu: .95, nr: .8, skull: [.112, .049, .031, .038, .019], wedge: 1, nasal: 'rug', arm: [.036, .025], claw: .02, brow: .012, marks: 'spots', rdg: { neck: .024, chest: .045, mid: .05, trunk: .054, hip: .05, tail: .044, end: .75, w: .26 },
+    col: { ...C0, b: 0x6a8a4a, d: 0x44602e, l: 0x98b870, belly: 0xd8d8a8, mark: 0x2e4420, horn: 0x8a5a30 } }),
+  /* v0.43 Baryonyx walkeri (NHMUK R9951; Charig & Milner 1997): 8.5 m, ~1.7 t est.; 91-95 cm long low croc-like skull with a terminal rosette, notch
+     and small nasal crest; long fairly straight neck; low ridge over the back (no sail); strong arms with a ~31 cm thumb claw. v0.51: forearm half the humerus */
+  bary: theropodRig({ sculpt: 1, fingers: 3, thumb: 3, ox: .35, hw: 1.6, tlen: 1.25, len: 8.5, fh: .98, lr: [1.15, .94, .86], t: .74, th: .82, tw: .78, nl: 1.6, nu: .5, nr: .78, tl: .8, skull: [.11, .03, .024, .022, .017], jaw: .97, long: 1, spino: 1, arm: [.057, .036], claw: .036, marks: 'bands', hideL: 1.12, rdg: { neck: 0, chest: .006, mid: .012, trunk: .016, hip: .018, tail: .012, end: .5 },
+    col: { ...C0, b: 0x7a7448, d: 0x4e4a2c, l: 0xa8a070, belly: 0xd8d0a8, mark: 0x3a3420, horn: 0xd8c890 } }),
+  sucho: theropodRig({ sculpt: 1, fingers: 3, thumb: 2, ox: .75, hw: 1.4, tlen: 1.15, len: 10, fh: .93, lr: [1.15, .94, .86], t: .8, th: .84, tw: .8, nl: 1.5, nu: .5, nr: .78, tl: .9, skull: [.118, .031, .024, .022, .016], jaw: .97, long: 1, spino: 1, arm: [.058, .038], claw: .035, marks: 'bands', hideL: 1.12, rdg: { neck: .002, chest: .012, mid: .02, trunk: .03, hip: .042, tail: .038, end: .6, w: .38 },
+    col: { ...C0, b: 0x6a8a5a, d: 0x44603a, l: 0x9ab888, belly: 0xd0d8b0, mark: 0x2a3a20, horn: 0xc8a040 } }),
+  cerato: theropodRig({ sculpt: 1, fingers: 3, ox: .5, hw: 1.5, osteo: 1, hide: 'scale', keelSz: .34, keelRow: 'mid', len: 6.5, fh: 1.02, lr: [1.15, .94, .8], t: .74, th: .86, tw: .82, nl: 1.12, nu: .85, tl: 1.0, tr: 1.2, skull: [.112, .056, .031, .044, .021], arm: [.036, .02], nhorn: [.25, .23, .065], teeth: 2.2, marks: 'stripes',
+    col: { ...C0, b: 0xa87e34, d: 0x6e5020, l: 0xd4ac56, belly: 0xe6d29a, mark: 0x2e2010, horn: 0xb8743a } }),
+  utah: theropodRig({ sculpt: 1, fingers: 3, hide: 'feather', wings: 1, hideL: 1.35, ox: .35, tlen: 1.2, hw: 1.6, len: 6, fh: 1.0, lr: [1.05, 1.02, .88], t: .7, nl: 1.2, tl: .74, skull: [.1, .046, .03, .032, .021], arm: [.07, .06], claw: .03, feath: 1, sickle: .26, marks: 'bands',
     col: { ...C0, b: 0x8a6a4a, d: 0x5a4030, l: 0xb89a70, belly: 0xe0d0b0, mark: 0x3a2a1a, horn: 0xc84a2a, f: 0x6a4a34, f2: 0xd8c8a8 } }),
-  compy: theropodRig({ len: 1.2, fh: 1.15, t: .62, nl: 1.3, tl: 1.25, skull: [.085, .04, .028, .028, .018], arm: [.06, .055], claw: .012, feath: 1, marks: 'stripes',
+  compy: theropodRig({ sculpt: 1, fingers: 3, hide: 'feather', hideL: 1.25, ox: .08, hw: 1.2, len: 1.2, fh: 1.1, lr: [.88, 1.06, 1.1], t: .66, th: .84, tw: .84, nl: 1.35, tl: 1.1, skull: [.088, .036, .024, .024, .014], arm: [.048, .036], claw: .012, feath: 1, marks: 'stripes',
     col: { ...C0, b: 0xb08050, d: 0x7a5434, l: 0xd8b080, belly: 0xf0e0c0, mark: 0x4a3018, horn: 0x5a3a20, f: 0x8a5a30, f2: 0xe8d8b8 } })
 });
 
@@ -105,7 +116,7 @@ export function build(key) {
   for (const s of [-1, 1]) add(pelvis, blob(M.b, .55 * R.leg[0], .45 * R.leg[0], .3 * R.leg[0]), .05, -.12 * R.leg[0], s * R.hipW * .9);
   // back marks
   /* v0.37 (Domas: parts float): markings are painted on the body skin (skinPat), no separate blobs */
-  if (R.sail) { // tall sail on the back: a thin extruded profile, striped
+  if (R.sail && !R.sail.pts) { // tall sail on the back: a thin extruded profile, striped
     const S = R.sail, sh = new THREE.Shape(), n = 14; sh.moveTo(S.x0, 0);
     for (let i = 0; i <= n; i++) { const u = i / n, x = S.x0 + (S.x1 - S.x0) * u, h = S.h * Math.pow(Math.sin(Math.PI * Math.min(1, u / (2 * S.peak) * (u < S.peak ? 1 : 0) + (u >= S.peak ? .5 + .5 * (u - S.peak) / (1 - S.peak) : 0))), .8); sh.lineTo(x, Math.max(.05, h)) }
     sh.lineTo(S.x1, 0); sh.lineTo(S.x0, 0);
@@ -165,7 +176,7 @@ export function build(key) {
     L.knee = blob(M.b, R.legR[1] * 1.45, R.legR[1] * 1.45, R.legR[1] * 1.35); body.add(L.knee);
     L.ank = blob(M.d, R.legR[2] * 1.2, R.legR[2] * 1.2, R.legR[2] * 1.2); body.add(L.ank);
     for (let t = 0; t < 3; t++) { const toe = seg(M.d), c = new THREE.Mesh(new THREE.ConeGeometry(.06 * q, .2 * q, 4), M.claw); body.add(toe); body.add(c); L.toes.push(toe); L.claw.push(c) }
-    if (R.sickle) { L.sk = new THREE.Mesh(new THREE.ConeGeometry(R.sickle * .22, R.sickle, 4), M.claw); body.add(L.sk) }
+    if (R.sickle) { { const n = 8, g = new THREE.CylinderGeometry(.02, 1, 1, 8, n), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const t = P.getY(i) + .5, w = Math.max(.04, (1 - t) ** .8); P.setXYZ(i, P.getX(i) / (1 - t * .98) * w * R.sickle * .13 + .5 * R.sickle * (t * t - .33), (t - .5) * R.sickle * .85, P.getZ(i) / (1 - t * .98) * w * R.sickle * .075) } g.computeVertexNormals(); L.sk = new THREE.Mesh(g, M.claw) }/* v0.51: a thin hook curling down to its point */ body.add(L.sk) }
     j.legs.push(L) }
   if (R.feath) { /* v0.34: feathered dromaeosaurs and compsognathids: a fringe down the neck and back, a tail fan */
     const F = mat(C.f), F2 = mat(C.f2), sl = R.tail.L / R.tail.n;
@@ -234,7 +245,7 @@ export class Animator {
       if (f.sw >= 0) { f.sw += dt / swT; f.to = want; if (f.sw >= 1) { f.sw = -1; f.p = want.slice(); f.planted = true; (this.prints || (this.prints = [])).push({ x: f.p[0], y: f.p[1], h: a.h, t: this.simT || 0 }); if (this.prints.length > 60) this.prints.shift() } else { const k = ease(Math.min(1, f.sw)); f.p = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k] } }
       else { const d = Math.hypot(want[0] - f.p[0], want[1] - f.p[1]), idleFix = sp < .2 && d > .22 * R.hipH;
         const n0 = this.neutral(a, f.s, 0), far = Math.hypot(n0[0] - f.p[0], n0[1] - f.p[1]) > (R.leg[0] + R.leg[1]) * (R.farK ?? .5);/* v0.35: a foot near the end of its reach steps now */
-        if ((d > stepLen * .55 || idleFix || d > stepLen * 1.4 || far) && (other.sw < 0 || d > stepLen * 1.4 || far)) { if (!idleFix || (this.idleT = (this.idleT || 0) + dt) > .35) { f.sw = 0; f.from = f.p.slice(); f.to = want; f.planted = false; this.idleT = 0 } } } }
+        if ((d > stepLen * .55 || idleFix || d > stepLen * 1.4 || far) && (other.sw < 0 || ((d > stepLen * 1.4 || far) && other.sw > .55) || d > stepLen * 2.6)) {/* v0.43d: a late foot waits until the other is past mid-swing (no two-footed hop at speed) */ if (!idleFix || (this.idleT = (this.idleT || 0) + dt) > .35) { f.sw = 0; f.from = f.p.slice(); f.to = want; f.planted = false; this.idleT = 0 } } } }
     // pose root at the sim position; body sinks to the riverbed
     /* render-only smoothing of sim lunges: a jump of more than .35 m in one frame is spread over a few frames */
     if (!this.rp || dt < 0 || a.down) this.rp = [a.x, a.y]; else { const ex = a.x - this.rp[0], ez = a.y - this.rp[1], el = Math.hypot(ex, ez); if (el > 6) this.rp = [a.x, a.y]; else if (el > .35) { this.rp[0] += ex * .45; this.rp[1] += ez * .45 } else this.rp = [a.x, a.y] }
@@ -261,6 +272,9 @@ export class Animator {
     else if (st === 'bite') { const k = Math.min(1, u * 3), e = Math.sin(Math.PI * Math.min(1, u * 1.2)); pitch = -.12 + .32 * k; nz = .35 - .75 * k; hz = -.15 + .25 * k; jawO = 1 * (1 - Math.min(1, u / .4) ** 2); { const sn2 = Math.sin(Math.PI * Math.min(1, u * 1.6)); hroll = (-.08 + .25 * Math.min(1, u * 3)) * sideS * (1 - .5 * Math.max(0, u * 1.6 - 1)); hcrouch = -.03 * sn2; }/* v0.40: the head twists into the bite (theropods bit with a sideways roll) */
       /* reach: lunge the whole body so the 3D jaw tip arrives at the point the sim bites (tp, world) */
       let need = .5 * Q; if (tp) { const c0 = Math.cos(a.h), s0 = Math.sin(a.h), lx = (tp[0] - a.x) * c0 + (tp[1] - a.y) * s0, lz = -(tp[0] - a.x) * s0 + (tp[1] - a.y) * c0; need = Math.max(.5 * Q, Math.min(3 * Q, lx - (R.neck[2][0] + R.skull.l * .95))); this.aimZ = Math.atan2(lz, Math.max(1, lx)) } this.need = need; lunge = need * (u < .55 ? Math.sin(Math.PI / 2 * Math.min(1, u / .55)) : 1) }
+    /* v0.43 claw swipe (Baryonyx): 'cwind' rears back with the head up out of the way; 'claw' lunges the chest forward and down as the arms rake, then recovers */
+    if (st === 'cwind') { const e = ease(u); pitch = -.16 * e; nz = .3 * e; hz = -.12 * e; jawO = .05 + .3 * e; hcrouch = .06 * Math.sin(Math.PI * Math.min(1, u * 1.15)) }
+    else if (st === 'claw') { const s1 = ease(Math.min(1, u / .35)), r1 = u < .35 ? 1 : 1 - ease((u - .35) / .65); pitch = (-.16 - .08 * s1) * r1; nz = (.3 - .2 * s1) * r1; hz = (-.12 + .1 * s1) * r1; jawO = .35 * r1; lunge = .7 * Q * Math.sin(Math.PI * Math.min(1, u * 1.25)); hroll = .1 * s1 * r1 * sideS }
     if ((st === 'bite' || st === 'wind' && (R.q ?? 1) < .6) && tp && tp[2] != null) { const hh = R.neck[2][1] - .2, d0 = Math.max(0, Math.min(1, (hh - tp[2]) / hh)), dip = st === 'wind' ? (this.wd = d0 * .65 * ease(u)) : d0 * Math.min(1, (this.wd || 0) / Math.max(.01, d0) + u * 2.5); this.dip = dip;/* v0.35: small animals start the low dip in the wind-up, so the head doesn't plunge in two frames */ nz -= dip * 1.4; pitch += dip * .38; hz -= dip * .35 }
     else if (st === 'grip') { const dp = (this.dip || 0) * (1 - ease(u)); nz -= dp * 1.4; pitch += dp * .38; hz -= dp * .35; lunge = (this.need || .5) * (1 - ease(u)); pitch = .15 * (1 - u); nz = -.3 * (1 - u); jawO = .12; shake = (Math.sin(u * 15 + ph0) * .62 + Math.sin(u * 8.7 + 1.3 * ph0) * .38) * .5 * (1 - u * .7) * Math.min(1, u * 3.5); tug = Math.sin(u * Math.PI * 5 + ph0 * .3) * Math.min(1, u * 4) * (1 - u * .5);/* v0.40d: 2-3 whole-body thrash cycles per grip */ hroll = 0 }/* v0.40: irregular thrashing (two frequencies), the body tugs with it */
     if (SW > .001 && st !== 'bite' && st !== 'wind') { nz -= .3 * SW; pitch += .04 * SW }
@@ -285,7 +299,7 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
     const sb = this.stbT != null && wt - this.stbT < .9 ? Math.sin(Math.PI * (wt - this.stbT) / .9) : 0; this.sb = sb;
     this.wkA = (this.wkA ?? 1) + (((st === 'bite' || st === 'wind') ? .35 : 1) - (this.wkA ?? 1)) * Math.min(1, Math.max(0, dt) * 5);/* v0.33: the weak sag eases out for a strike instead of snapping off in one frame */
     if (wk > 0) { const w2 = wk * this.wkA;
-      nz -= w2 * 1.35 + sb * .6; hz -= w2 * .4 + sb * .2; pitch -= w2 * .1 + sb * .08; hipY = Math.min(hipY, R.hipH * (1 - .02 * Math.min(1, sp))) - R.hipH * (w2 * .14 + sb * .12);/* v0.33: shallower sag so the chest never reaches the ground */ jawO = Math.max(jawO, w2 * (.22 + .12 * Math.sin(wt * 3.1))) }
+      nz -= w2 * .5 + sb * .4; hz -= w2 * .2 + sb * .2; pitch += w2 * .03 - sb * .04; hipY = Math.min(hipY, R.hipH * (1 - .02 * Math.min(1, sp))) - R.hipH * (w2 * .14 + sb * .12);/* v0.33: shallower sag so the chest never reaches the ground */ jawO = Math.max(jawO, w2 * (.22 + .12 * Math.sin(wt * 3.1))) }
     /* v0.33 limp: with a broken leg the hips drop and roll toward it while it carries weight, and the head bobs */
     { const inj = a.brk ? (a.brk.rleg ? 1 : a.brk.lleg ? -1 : 0) : 0, fi = inj ? this.feet.find(f => f.s === inj) : null, on = fi && fi.sw < 0 && sp > .25 ? 1 : 0;
       this.lmp = (this.lmp || 0) + (on - (this.lmp || 0)) * Math.min(1, Math.max(0, dt) * 10); hipY -= R.hipH * .11 * this.lmp; nz -= .18 * this.lmp; this.lroll = inj * .13 * this.lmp }
@@ -307,17 +321,31 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
     const look0 = -(a.look || 0) * .85, look = R.sculpt ? look0 + (Math.max(-.9, Math.min(.9, -(this.aimZ || 0))) - look0) * this.awS * .6 : look0, hk = R.sculpt ? [.25, .3, .2, .25] : [.4, .35, .25, 0];
     const nsw = (-.06 * mv * Math.sin(this.strideP || 0) * lv + (this.iL || 0)) * (1 - this.awS) - (this.tgS || 0) * .15;/* v0.40: the neck swings against the hips and looks around when idle */
     j.neck[0].rotation.set(-DH * .1 + (this.hrS || 0) * .3, look * hk[0] - DH * .32 + nsw, -.05 + nz * .45); j.neck[1].rotation.set(0, look * hk[1] - DH * .3, nz * .35); j.neck[2].rotation.set(0, look * hk[2] + shake * .5 - DH * .18, nz * .2);
-    j.head.rotation.set(shake * .2 + (this.hrS || 0) * .7, shake * .3 + look * hk[3] + nsw * .5, -.15 + hz - nz * .25 + (hipY - R.hipH) * .15); j.jaw.rotation.z = -Math.min(1.05, jawO) * (R.skull.long ? .75 : R.sculpt ? .68 : .9);/* v0.38: sculpted jaws gape at most ~40 degrees */
+    j.head.rotation.set(shake * .2 + (this.hrS || 0) * .7, shake * .3 + look * hk[3] + nsw * .5, -.15 + hz - nz * .25 + (hipY - R.hipH) * .15); j.jaw.rotation.z = -Math.min(1.05, jawO) * (R.skull.long ? .75 : R.sculpt ? .68 : .9);/* v0.38: sculpted jaws gape at most ~40 degrees */ this.graze(a, dt, depthAt);/* v0.42 feeding stance */
     // tail: heave with steps, sway after the hips, bend with sim tail angle
     const stepPh = this.feet[0].sw >= 0 ? this.feet[0].sw : this.feet[1].sw >= 0 ? this.feet[1].sw : 0;
     this.tailY += ((hipY - R.hipH) * 1.6 - this.tailY) * Math.min(1, dt * 5);
     const n = j.tail.length, tb = -(a.tb || 0);
     /* v0.37: the wind-up tail raise eases in and out instead of snapping on the bite frame (popchk ep14: 0.6 m tail flick) */ this.tWs = (this.tWs || 0) + ((st === 'wind' ? .03 : 0) - (this.tWs || 0)) * Math.min(1, Math.max(0, dt) * 6);
     this.strideP = (this.strideP || 0) + Math.max(0, dt) * (sp > .2 ? Math.PI * 2 / (2 * (swT + .3)) : .6); if (!this.tl || this.tl.length !== n) this.tl = new Array(n).fill(0);
-    j.tail.forEach((g, i) => { const k = i / (n - 1), tgt = tb * 1.1 / n + DH * 1.6 / n * (1 + 1.5 * k) - this.turnV * 1.0 / n * (1 + 2 * k) + Math.sin(this.strideP - i * .45) * (.02 + .06 * k) * Math.min(1, .3 + sp / 2) * (1 + .5 * lv) - (this.tgS || 0) * .05 * (.5 + k) + (1 - mv) * .03 * k * Math.sin((this.simT || 0) * .8 + ph0 - i * .5) * lv, rate = 6 - 4.5 * k;/* v0.40: livelier sway, counter-swing to the thrash, slow idle swish */ this.tl[i] += (tgt - this.tl[i]) * Math.min(1, Math.max(0, dt) * rate); { const cm = (R.tlc ?? 1.1) / n * (1 + k); this.tl[i] = Math.max(-cm, Math.min(cm, this.tl[i])) }/* v0.36: a tail bends at most ~95 degrees in all, never into a loop */ g.rotation.set(0, this.tl[i] + (this.swS || 0) * .14 * (.25 + k) * Math.sin(this.swP * 2.3 - i * .55), (i ? .012 + .03 * (this.wk || 0) + .015 * mv * lv * Math.sin(2 * (this.strideP || 0) - i * .5) : -.05 - R.tail.lift - this.tailY * .12 + .28 * (this.wk || 0) - .4 * (this.hcS || 0)) + this.tWs) });/* v0.40: tail heaves with each step and lifts as a counterweight in the crouch */
+    j.tail.forEach((g, i) => { const k = i / (n - 1), tgt = tb * 1.1 / n + DH * 1.6 / n * (1 + 1.5 * k) - this.turnV * 1.0 / n * (1 + 2 * k) + Math.sin(this.strideP - i * .45) * (.02 + .06 * k) * Math.min(1, .3 + sp / 2) * (1 + .5 * lv) - (this.tgS || 0) * .05 * (.5 + k) + (1 - mv) * .03 * k * Math.sin((this.simT || 0) * .8 + ph0 - i * .5) * lv, rate = 6 - 4.5 * k;/* v0.40: livelier sway, counter-swing to the thrash, slow idle swish */ this.tl[i] += (tgt - this.tl[i]) * Math.min(1, Math.max(0, dt) * rate); { const cm = (R.tlc ?? 1.1) / n * (1 + k); this.tl[i] = Math.max(-cm, Math.min(cm, this.tl[i])) }/* v0.36: a tail bends at most ~95 degrees in all, never into a loop */ g.rotation.set(0, this.tl[i] + (this.swS || 0) * .14 * (.25 + k) * Math.sin(this.swP * 2.3 - i * .55), (i ? .012 + .012 * (this.wk || 0) + .015 * mv * lv * Math.sin(2 * (this.strideP || 0) - i * .5) : -.05 - R.tail.lift - this.tailY * .12 + .14 * (this.wk || 0) - .4 * (this.hcS || 0)) + this.tWs) });/* v0.40: tail heaves with each step and lifts as a counterweight in the crouch */
     this.tailSkin();
     // arms hang forward, claws down
-    for (const A of j.arms) { A.up.visible = A.lo.visible = A.cl.visible = true; const s0 = V(0, 0, 0), e0 = V(R.arm[0] * .55, -R.arm[0] * .8, A.s * .05), w0 = V(e0.x + R.arm[1] * .8, e0.y - R.arm[1] * .25 + (st === 'wind' ? .15 : 0), A.s * .08);
+    /* v0.43d arm life (Domas, ep16: "arms are not moving the entire video"): counter-swing with the stride, tucked up when running, reach and grasp in the strike and grip, flail when hit or staggering, limp when weak */
+    { const tN = this.simT || 0, cd = a.cond ?? 100; if (this.pcd != null && cd < this.pcd - 1.5) this.flT = tN; this.pcd = cd;
+      const fa = this.flT != null && tN - this.flT < .7 ? 1 - (tN - this.flT) / .7 : 0; this.armF = Math.max(fa, (this.sb || 0) * .8);
+      const rk = st === 'wind' ? ease(u) : st === 'bite' ? 1 - .3 * Math.max(0, u - .6) / .4 : st === 'grip' ? 1 - .5 * u : 0; this.armR = (this.armR ?? 0) + (rk - (this.armR ?? 0)) * Math.min(1, Math.max(0, dt) * 10);
+      this.armRun = (this.armRun ?? 0) + (run - (this.armRun ?? 0)) * Math.min(1, Math.max(0, dt) * 4) }
+    for (const A of j.arms) { A.up.visible = A.lo.visible = A.cl.visible = true; const s0 = V(0, 0, 0); let e0 = V(R.arm[0] * .55, -R.arm[0] * .8, A.s * .05 * Math.min(1, (R.q ?? 1) * 2)), w0 = V(e0.x + R.arm[1] * .8, e0.y - R.arm[1] * .25 + (st === 'wind' ? .15 : 0), A.s * .08 * Math.min(1, (R.q ?? 1) * 2));
+      { const a0 = R.arm[0], a1 = R.arm[1], ph = (this.strideP || 0) + (A.s > 0 ? 0 : Math.PI), sw = Math.sin(ph) * (1 - this.armRun * .6) * Math.min(1, sp / 1.5), tk = this.armRun, rr = this.armR, F = this.armF || 0, W = this.wk || 0, tN = this.simT || 0, fl = F * Math.sin(tN * 23 + A.s * 1.7), fl2 = F * Math.sin(tN * 17 + A.s * .9 + 1);
+        e0.x += a0 * (.22 * sw - .15 * tk + .3 * rr - .1 * W); e0.y += a0 * (.08 * Math.abs(sw) + .45 * tk + .25 * rr + .35 * fl - .15 * W); e0.z += A.s * a0 * (.12 * rr + .25 * F);
+        w0.copy(e0).add(V(a1 * (.8 + .25 * sw - .35 * tk + .45 * rr + .2 * fl2 - .45 * W), a1 * (-.25 + .75 * tk + .55 * rr * (st === 'bite' && u > .25 ? -.6 : 1) + .5 * fl2 - .55 * W), A.s * (.08 * Math.min(1, (R.q ?? 1) * 2) + a1 * (.2 * rr + .4 * F))));
+        if (st === 'wind') w0.y += .15 * Math.min(1, (R.q ?? 1) * 2) }
+      if (st === 'cwind' || st === 'claw') { /* v0.43 claw swipe: 'cwind' (u 0..1) raises the forearms with the claws high; 'claw' (u 0..1) rakes them down and forward (first 35%), then back to rest; the far arm trails a little */
+        const a0 = R.arm[0], a1 = R.arm[1], E = [V(.55 * a0, -.8 * a0, .05), V(.45 * a0, -.3 * a0, .12), V(1.0 * a0, -.25 * a0, .4)], Wd = [V(.8 * a1, -.25 * a1, .03), V(.65 * a1, .6 * a1, .1), V(.75 * a1, -.8 * a1, .3)];
+        const uu = Math.max(0, Math.min(1, u - (A.s > 0 ? .06 : 0))), mix3 = (P, k0, k1, t) => P[k0].clone().lerp(P[k1], t), sm = x => x * x * (3 - 2 * x);
+        let k0 = 0, k1 = 1, t = sm(uu); if (st === 'claw') { if (uu < .35) { k0 = 1; k1 = 2; t = sm(uu / .35) } else { k0 = 2; k1 = 0; t = sm((uu - .35) / .65) } }
+        const ee = mix3(E, k0, k1, t), dw = mix3(Wd, k0, k1, t); e0 = V(ee.x, ee.y, A.s * ee.z * a0 / .4 + A.s * .05); w0 = e0.clone().add(V(dw.x, dw.y, A.s * dw.z)) }
       place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R); A.cl.rotation.set(0, 0, -2.2) }
     // legs: hip joint in body space -> two-bone IK to the ankle above the foot
     const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), V(1, 1, 1));
@@ -331,14 +359,14 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
   ground(depthAt) { const j = this.j, R = this.R, sl = R.tail.L / R.tail.n, n = j.tail.length; let ch = false;
     for (let it = 0; it < (this.downT == null ? 2 : 0); it++) /* v0.39b: a dead body's tail is laid out in poseDown */ for (let i = 0; i < n; i++) { this.root.updateMatrixWorld(true); const g = j.tail[i];
       const tip = i < n - 1 ? j.tail[i + 1].getWorldPosition(V(0, 0, 0)) : V(-sl, 0, 0).applyMatrix4(g.matrixWorld), r = (i < n - 1 ? j.tail[i + 1].userData.r : R.tail.r1) || .15;
-      const gy = -depthAt(tip.x, tip.z) + r * .9 + .04; if (tip.y < gy) { const ang = Math.min(.6, Math.atan((gy - tip.y) / sl) * 1.05);
+      const gy = -depthAt(tip.x, tip.z) + r * .9 + .04 + (R.tail.fin ? .15 : 0);/* v0.51: the lower edge of the paddle */ if (tip.y < gy) { const ang = Math.min(.6, Math.atan((gy - tip.y) / sl) * 1.05);
         if (this.downT == null) g.rotation.z -= ang; else { /* v0.39b: a rolled (dead) body's local z is no longer the pitch axis; lift the segment about the world axis (segment x up), or the tail curls under the body (ep14: dead T. rex had no visible tail) */
           const o = g.getWorldPosition(V(0, 0, 0)), d = tip.clone().sub(o), ax = d.clone().cross(V(0, 1, 0)); if (ax.lengthSq() > 1e-8) { ax.normalize().applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion()).invert()); g.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(ax, ang)) } } ch = true } }
     { this.root.updateMatrixWorld(true); const K = R.skull, hp = V(K.l * .6, -K.h * .55, 0).applyMatrix4(j.head.matrixWorld), n0 = j.neck[0].getWorldPosition(V(0, 0, 0)), gy = -depthAt(hp.x, hp.z) + .05;
       if (hp.y < gy) { const L = Math.max(1, Math.hypot(hp.x - n0.x, hp.z - n0.z)), d = Math.min(.7, Math.atan((gy - hp.y) / L) * 1.1); j.neck[0].rotation.z += d * .6; j.neck[1].rotation.z += d * .4; ch = true } }
     /* arms: if a hand would touch the ground (a sagging, dying animal), fold it up against the chest */
     for (const A of j.arms) { if (!A.cl.visible) continue; this.root.updateMatrixWorld(true); const c = A.cl.getWorldPosition(V(0, 0, 0)), el = A.lo.getWorldPosition(V(0, 0, 0)); if (Math.min(c.y + depthAt(c.x, c.z), el.y + depthAt(el.x, el.z)) < .25) {
-      const s0 = V(0, 0, 0), e0 = V(R.arm[0] * .25, -R.arm[0] * .45, A.s * .06), w0 = V(e0.x + R.arm[1] * .6, e0.y + R.arm[1] * .45, A.s * .1); place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R); A.cl.rotation.set(0, 0, -1.2) } }
+      const s0 = V(0, 0, 0), e0 = V(R.arm[0] * .25, -R.arm[0] * .45, A.s * .06), w0 = V(e0.x + R.arm[1] * .6, e0.y + R.arm[1] * .45, A.s * .1); place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R); A.cl.rotation.set(0, 0, -1.2); ch = true/* v0.42: refresh the sculpted fingers after a fold */ } }
     if (ch) this.tailSkin() }
   /* v0.33 tilt: extra body pitch (+ nose up) used by the ground pass; feet stay planted */
   tilt(dp) { if (!this._lq || !dp) return; const j = this.j; j.pelvis.rotation.z += dp;
@@ -373,6 +401,13 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
     for (let i = 0; i < 2; i++) this.leg(j.legs[i], loc.find(q => q.f.s === j.legs[i].s), pelM, sp);
     this.tailSkin(); return jawP();
   }
+  /* lay the tail chain along the ground behind the hips (w 0..1) */
+  layTail(e) { const R = this.R, j = this.j; const Q = THREE.Quaternion, sl = R.tail.L / R.tail.n, n = j.tail.length, gy0 = this.root.getWorldPosition(V(0, 0, 0)).y, w = e;
+        for (let i = 0; i < n; i++) { this.root.updateMatrixWorld(true); const g = j.tail[i], o = g.getWorldPosition(V(0, 0, 0)), tip = i < n - 1 ? j.tail[i + 1].getWorldPosition(V(0, 0, 0)) : V(-sl, 0, 0).applyMatrix4(g.matrixWorld);
+          const d = tip.clone().sub(o), L = d.length(); if (L < 1e-4) continue; const hz = V(d.x, 0, d.z); if (hz.lengthSq() < 1e-6) continue; hz.normalize();
+          const r = (i < n - 1 ? j.tail[i + 1].userData.r : R.tail.r1) || .15, ty = Math.max(gy0 + r * .9, o.y - L * .6), dy = Math.max(-L * .95, Math.min(L * .3, ty - o.y));
+          const want = hz.multiplyScalar(Math.sqrt(L * L - dy * dy)).add(V(0, dy, 0)).normalize(), qw = new Q().setFromUnitVectors(d.normalize(), want), gq = g.getWorldQuaternion(new Q());
+          const ql = gq.clone().invert().multiply(qw).multiply(gq); g.quaternion.multiply(new Q().slerp(ql, w)) } }
   leg(L, q, pelM, sp) {
     const R = this.R, [l1, l2, l3, l4] = R.leg, [r1, r2, r3] = R.legR;
     const H = V(.12 * (R.q ?? 1), -.25 * l1, L.s * R.hipW).applyMatrix4(pelM), bp = this.j.body.position; q = { f: q.f, x: q.x - bp.x, y: q.y, z: q.z - bp.z };
@@ -389,16 +424,29 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
     muscle(L.thighM, H, Kp, .4, .62, r1 * 1.55, r1 * 1.35); muscle(L.calfM, Kp, A, .3, .42, r2 * 1.35, r2 * 1.2);
     // toes: spread flat in stance, curl together in swing
     const curl = lift * .45; for (let t = 0; t < 3; t++) { const spread = (t - 1) * (.42 - .3 * curl), tl = l4 * (t === 1 ? 1 : .8), dir = V(Math.cos(spread) * Math.cos(curl * 1.1), -Math.sin(curl * 1.1), Math.sin(spread) * L.s * 0 + Math.sin(spread));
-      const tip = toeBase.clone().addScaledVector(dir, tl); if (!lift) tip.y = Math.max(tip.y, q.y + .02); place(L.toes[t], toeBase, tip, r3 * .55, r3 * .3); L.claw[t].position.copy(tip); L.claw[t].quaternion.setFromUnitVectors(UP, dir) }
-    if (L.sk) { L.sk.position.copy(toeBase).add(V(R.leg[3] * .15, R.sickle * .3 + lift * R.sickle * .2, L.s * R.legR[2] * .3)); L.sk.quaternion.setFromUnitVectors(UP, V(.75, .66, 0).normalize()) }
+      const sk = L.sk && (t - 1) === -L.s; if (sk) dir.set(.62, .7, -L.s * .3).normalize();/* v0.51: the inner toe is held off the ground and carries the sickle claw */ const tip = toeBase.clone().addScaledVector(dir, sk ? tl * .55 : tl); if (!lift && !sk) tip.y = Math.max(tip.y, q.y + .02); place(L.toes[t], toeBase, tip, r3 * .55, r3 * .3); L.claw[t].position.copy(tip); L.claw[t].quaternion.setFromUnitVectors(UP, dir) }
+    if (L.sk) { const it = L.s > 0 ? 0 : 2, p = L.claw[it].position; L.claw[it].visible = false; const d = V(.82, -.5, 0).normalize(); L.sk.quaternion.setFromUnitVectors(UP, d); L.sk.position.copy(p).addScaledVector(d, R.sickle * .38) }
   }
-  bodySkin() { const S = this.j.bodySkin; if (!S) return; this.root.updateMatrixWorld(true); const inv = this.root.matrixWorld.clone().invert(), P = S.L.map(q => V().setFromMatrixPosition(q.g.matrixWorld).applyMatrix4(inv));
-    const curve = new THREE.CatmullRomCurve3(P, false, 'centripetal'), pos = S.m.geometry.attributes.position.array, col = S.m.geometry.attributes.color.array, n = S.L.length;
-    for (let i = 0; i < S.N; i++) { const u = i / (S.N - 1), f = u * (n - 1), i0 = Math.min(n - 2, Math.floor(f)), t = f - i0, e = t * t * (3 - 2 * t), ry = S.L[i0].ry + (S.L[i0 + 1].ry - S.L[i0].ry) * e, rz = S.L[i0].rz + (S.L[i0 + 1].rz - S.L[i0].rz) * e;
-      const p = curve.getPointAt(u), tg = curve.getTangentAt(u), side = V(0, 1, 0).cross(tg).normalize(), up = tg.clone().cross(side).normalize();
+  bodySkin() { const S = this.j.bodySkin; if (!S) return; this.root.updateMatrixWorld(true); const SL = S.LL || S.L, inv = this.root.matrixWorld.clone().invert(), P = SL.map(q => V().setFromMatrixPosition(q.g.matrixWorld).applyMatrix4(inv));
+    const curve = new THREE.CatmullRomCurve3(P, false, 'centripetal'), pos = S.m.geometry.attributes.position.array, col = S.m.geometry.attributes.color.array, n = SL.length;
+    for (let i = 0; i < S.N; i++) { const u = i / (S.N - 1), f = u * (n - 1), i0 = Math.min(n - 2, Math.floor(f)), t = f - i0, e = t * t * (3 - 2 * t), ry = SL[i0].ry + (SL[i0 + 1].ry - SL[i0].ry) * e, rz = SL[i0].rz + (SL[i0 + 1].rz - SL[i0].rz) * e;
+      const p = S.LL ? curve.getPoint(u) : curve.getPointAt(u), tg = S.LL ? curve.getTangent(u) : curve.getTangentAt(u)/* v0.41: radii are interpolated per node, so the oneSkin loft places rings per node too (arc-length rings shifted the radii ~0.5 m) */, side = V(0, 1, 0).cross(tg).normalize(), up = tg.clone().cross(side).normalize();
       for (let k = 0; k < S.rs; k++) { const a = k / S.rs * Math.PI * 2, cy = Math.cos(a), cz = Math.sin(a), yy = cy < 0 ? cy * (1 + .06 * -cy) : cy; const o = (i * S.rs + k) * 3;
         pos[o] = p.x + up.x * yy * ry + side.x * cz * rz; pos[o + 1] = p.y + up.y * yy * ry + side.y * cz * rz; pos[o + 2] = p.z + up.z * yy * ry + side.z * cz * rz; const fcol = (cy > 0 ? 1 - .24 * cy : 1) * skinPat(this.R, p.x, a, cy); col[o] = col[o + 1] = col[o + 2] = fcol } }
-    const g = S.m.geometry; g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); if (this.j.sculpt) updateSculpt(this) }
+    const g = S.m.geometry; g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); if (this.j.sculpt) updateSculpt(this); if (this.j.sq) updateQ(this); if (this.j.ank) updateAnk(this) }
+  /* v0.42 a.graze (0..1, eased by the engine): feeding stance. The neck and head lower until the mouth reaches the plants, the jaw chews slowly,
+     the head sways and tugs as it crops. Bipeds also tip the body forward over the hips. Blends out as graze -> 0. */
+  graze(a, dt, depthAt) { const gT = Math.max(0, Math.min(1, a.graze || 0)); this.gzS = (this.gzS ?? 0) + (gT - (this.gzS ?? 0)) * Math.min(1, Math.max(0, dt) * 4); const gz = this.gzS; if (gz < .002 || a.down) return 0;
+    const j = this.j, R = this.R, K = R.skull, t = this.simT || 0, ph = (this.root.id * 1.7) % 6.28, e = gz * gz * (3 - 2 * gz), n0 = j.neck[0], nn = j.neck.length;
+    const Q = !!R.quad; if (!Q && j.pelvis) { j.pelvis.rotation.z -= .38 * e; j.pelvis.position.y -= R.hipH * .16 * e; j.pelvis.updateMatrixWorld(true) }
+    const tug = Math.sin(t * 3.1 + ph) * .05 + Math.sin(t * 1.3 + ph * 2) * .03, sway = Math.sin(t * .7 + ph) * .22 + Math.sin(t * 1.9 + ph) * .05;
+    for (let i = 0; i < nn; i++) { const g = j.neck[i]; g.rotation.z -= e * (Q ? (i ? .25 : .45) : .12); g.rotation.y += e * sway * (Q ? .5 : .5 / nn) }
+    j.head.rotation.z -= e * ((Q ? .12 : .05) + tug); j.head.rotation.y += e * sway * .3;
+    const mouth = () => { this.root.updateMatrixWorld(true); return V(K.l * .92, -K.h * .3, 0).applyMatrix4(j.head.matrixWorld) };
+    for (let it = 0; it < 3; it++) { const m = mouth(), gy = (depthAt ? -depthAt(m.x, m.z) : 0) + .06 + (.04 + tug * .5) * gz, N = n0.getWorldPosition(V()), d = m.y - gy, Lh = Math.max(.3, Math.hypot(m.x - N.x, m.z - N.z, m.y - N.y));
+      const da = Math.asin(Math.max(-.9, Math.min(.9, d / Lh))) * e; if (Math.abs(da) < .003) break; if (Q) { const nd = Math.max(-1.5, n0.rotation.z - da * .85); j.head.rotation.z -= da - (n0.rotation.z - nd) > 0 ? Math.min(.5, da - (n0.rotation.z - nd)) : 0; n0.rotation.z = nd } else { /* bipeds: spread the bend along the neck, each joint capped, the head takes the rest */ let left = da * .95; for (const g of j.neck) { const c = Math.max(-.5, Math.min(left, .42)); g.rotation.z -= c; left -= c } j.head.rotation.z -= Math.max(-.3, Math.min(.25, left + da * .05)) } }
+    const chew = Math.max(0, Math.sin(t * 5.2 + ph)); j.jaw.rotation.z = Math.min(j.jaw.rotation.z, -e * (.06 + .16 * chew) * (R.quad ? 1 : .8));
+    return gz }
   tailSkin() { this.bodySkin(); const j = this.j, S = j.tailSkin; if (!S) return; const R = this.R, TL = R.tail, sl = TL.L / TL.n; this.root.updateMatrixWorld(true); const inv = this.root.matrixWorld.clone().invert();
     const P = [], Q = [], rad = []; const tmp = V(), q = new THREE.Quaternion(), sc = V();
     j.tail.forEach((g, i) => { const M4 = g.matrixWorld.clone().premultiply(inv); M4.decompose(tmp, q, sc); P.push(tmp.clone()); Q.push(q.clone()); rad.push(g.userData.r * (i === 0 ? 1.08 : 1)) });
@@ -419,12 +467,7 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
       this.downE = e;
       /* v0.39b (ep14: dead T. rex had no visible tail): once the body rolls, the tail chain rolls with it and points into the ground; lay each segment back out
          along the ground behind the hips (heading kept, sloping down to rest at tail height) */
-      { const Q = THREE.Quaternion, sl = R.tail.L / R.tail.n, n = j.tail.length, gy0 = this.root.getWorldPosition(V(0, 0, 0)).y, w = e;
-        for (let i = 0; i < n; i++) { this.root.updateMatrixWorld(true); const g = j.tail[i], o = g.getWorldPosition(V(0, 0, 0)), tip = i < n - 1 ? j.tail[i + 1].getWorldPosition(V(0, 0, 0)) : V(-sl, 0, 0).applyMatrix4(g.matrixWorld);
-          const d = tip.clone().sub(o), L = d.length(); if (L < 1e-4) continue; const hz = V(d.x, 0, d.z); if (hz.lengthSq() < 1e-6) continue; hz.normalize();
-          const r = (i < n - 1 ? j.tail[i + 1].userData.r : R.tail.r1) || .15, ty = Math.max(gy0 + r * .9, o.y - L * .6), dy = Math.max(-L * .95, Math.min(L * .3, ty - o.y));
-          const want = hz.multiplyScalar(Math.sqrt(L * L - dy * dy)).add(V(0, dy, 0)).normalize(), qw = new Q().setFromUnitVectors(d.normalize(), want), gq = g.getWorldQuaternion(new Q());
-          const ql = gq.clone().invert().multiply(qw).multiply(gq); g.quaternion.multiply(new Q().slerp(ql, w)) } }
+      this.layTail(e);
       for (const A of j.arms) { const s0 = V(0, 0, 0), e0 = V(R.arm[0] * .5, -R.arm[0] * .75, A.s * .25 * (R.q ?? 1)), w0 = V(e0.x + R.arm[1] * .75, e0.y - R.arm[1] * .3, A.s * .3 * (R.q ?? 1)); place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R) }
     } else {
     const e1 = ease(Math.min(1, k / .55)), e2 = ease(Math.max(0, (k - .3) / .7)); j.body.position.set(0, 0, 0); j.pelvis.position.set(R.hipX, R.hipH * (1 - .45 * e1 - .25 * e2), 0); j.pelvis.rotation.set(1.35 * e2 * (this.rollS || 1), 0, .05 + .12 * e1 * (1 - e2));
@@ -432,13 +475,17 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
     this.tailSkin();
     const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), V(1, 1, 1));
     
-    for (const L of j.legs) { const H = V(.12 * (R.q ?? 1), -.25 * R.leg[0], L.s * R.hipW).applyMatrix4(pelM), pq = new THREE.Quaternion().setFromEuler(j.pelvis.rotation), sp2 = SL ? (this.downE || 0) : 1;
-      const K = H.clone().add(V(R.leg[0] * (.15 + .35 * sp2), -R.leg[0] * (.95 - .13 * sp2), L.s * (.08 + .3 * sp2)).applyQuaternion(pq)), A = K.clone().add(V(-R.leg[1] * (.1 + .15 * sp2), -R.leg[1] * .95, L.s * .15 * sp2).applyQuaternion(pq)), T = A.clone().add(V(R.leg[2] * .55, -R.leg[2] * .8, 0).applyQuaternion(pq));
+    for (const L of j.legs) { const H = V(.12 * (R.q ?? 1), -.25 * R.leg[0], L.s * R.hipW).applyMatrix4(pelM), pq = new THREE.Quaternion().setFromEuler(SL ? new THREE.Euler(Math.sign(j.pelvis.rotation.x) * Math.min(1.4, Math.abs(j.pelvis.rotation.x)), j.pelvis.rotation.y, j.pelvis.rotation.z) : j.pelvis.rotation), sp2 = SL ? (this.downE || 0) : 1;/* v0.44: a lying body's legs splay at most ~80 deg from vertical, so the top leg drapes instead of pointing at the sky */
+      const K = H.clone().add(V(R.leg[0] * (.15 + .35 * sp2), -R.leg[0] * (.95 - .13 * sp2), L.s * (.08 + .3 * sp2) * (R.q ?? 1)).applyQuaternion(pq)), A = K.clone().add(V(-R.leg[1] * (.1 + .15 * sp2), -R.leg[1] * .95, L.s * .15 * sp2 * (R.q ?? 1)).applyQuaternion(pq)), T = A.clone().add(V(R.leg[2] * .55, -R.leg[2] * .8, 0).applyQuaternion(pq));
       /* v0.33: while it tips over, the feet stay on the ground and slide out to the lying pose; the knees bend (two-bone IK) instead of the legs shortening */
-      if (SL && this._lq) { const pl = this._lq.loc.find(q => q.f.s === L.s); if (pl) { const w = ease(Math.min(1, sp2 * 1.15)); const rs2 = this.rollS || 1, up = L.s * rs2 > 0, LL = R.leg[0] + R.leg[1] + R.leg[2], gx = R.hipX + (up ? .45 : -.05) * LL, gz = -rs2 * (R.hipW * .6 + LL * (up ? .8 : .7)); /* stiff legs straight out from the belly, sprawled one forward and one back */ /* lying: both feet rest on the ground out from the belly, upper leg over the lower */
-        this.leg(L, { f: { sw: -1 }, x: pl.x + (gx - pl.x) * w, y: (up ? .35 : .12) * (R.q ?? 1) * w, z: pl.z + (gz - pl.z) * w }, pelM, 0); continue } }
+      if (SL && this._lq) { const pl = this._lq.loc.find(q => q.f.s === L.s); if (pl) { const w = ease(Math.min(1, sp2 * 1.15)); const rs2 = this.rollS || 1, up = L.s * rs2 > 0, LL = R.leg[0] + R.leg[1] + R.leg[2], gx = R.hipX + (up ? .4 : -.2) * LL, gz = -rs2 * (R.hipW * .6 + LL * (up ? .92 : .85));/* v0.44: legs further out so a body lying belly to the camera shows them stretched, not folded under */ /* stiff legs straight out from the belly, sprawled one forward and one back */ /* lying: both feet rest on the ground out from the belly, upper leg over the lower */
+        const fq = { f: { sw: -1 }, x: pl.x + (gx - pl.x) * w, y: (up ? .35 : .12) * (R.q ?? 1) * w, z: pl.z + (gz - pl.z) * w }; this.leg(L, fq, pelM, 0);
+        /* v0.44 (fresh review, giga vs spino: a bled-out body read as crouching on folded legs): once it has rolled, the legs relax straight out of the hips in the pelvis frame instead of keeping the standing IK's foot-under-ankle pose */
+        const fl = ease(Math.max(0, Math.min(1, (sp2 - .35) / .5))); if (fl <= 0) continue;
+        K.lerpVectors(L.knee.position, K, fl); A.lerpVectors(L.ank.position, A, fl); T.lerpVectors(V(fq.x, fq.y + .08 * (R.q ?? 1), fq.z), T, fl) } }
       place(L.thigh, H, K, R.legR[0], R.legR[0] * .72); place(L.shin, K, A, R.legR[1], R.legR[1] * .7); place(L.meta, A, T, R.legR[2], R.legR[2] * .8); L.knee.position.copy(K); L.ank.position.copy(A); muscle(L.thighM, H, K, .42, .58, R.legR[0] * 1.55, R.legR[0] * 1.35); muscle(L.calfM, K, A, .3, .42, R.legR[1] * 1.35, R.legR[1] * 1.2);
-      for (let t = 0; t < 3; t++) { const tip = T.clone().add(V(R.leg[3] * .8, 0, (t - 1) * .25 * (R.q ?? 1)).applyQuaternion(pq));/* v0.37: scaled (a dead Compsognathus had toes sticking out) */ place(L.toes[t], T, tip, R.legR[2] * .55, R.legR[2] * .3); L.claw[t].position.copy(tip) } }
+      if (L.sk) { const d = V(.82, -.5, 0).normalize().applyQuaternion(pq); L.sk.quaternion.setFromUnitVectors(V(0, 1, 0), d); L.sk.position.copy(T).add(V(R.leg[3] * .3, R.leg[3] * .3, -L.s * R.leg[3] * .15).applyQuaternion(pq)).addScaledVector(d, R.sickle * .38) }/* v0.51: the sickle claw stays on the foot of a dead animal */
+      for (let t = 0; t < 3; t++) { const spr = (t - 1) * .42, dir = V(Math.cos(spr), -.25, Math.sin(spr)).normalize().applyQuaternion(pq), tip = T.clone().addScaledVector(dir, R.leg[3] * (t === 1 ? 1 : .8));/* v0.37: scaled; v0.44: toes fan like the standing foot and the claws point along them (no loose claws on a dead sculpted foot) */ place(L.toes[t], T, tip, R.legR[2] * .55, R.legR[2] * .3); L.claw[t].position.copy(tip); L.claw[t].quaternion.setFromUnitVectors(V(0, 1, 0), dir) } }
   }
 }
 
@@ -449,30 +496,38 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
    the side when it dies. Units metres, +x forward, +y up, +z right. */
 const QC = { eye: 0xffe14a, mouth: 0x9c2a24, teeth: 0xf4efe0, claw: 0x2a2418 };
 export const RIGQ = {
-  stego: { quad: 1, atk: 'tail', len: 7, hipX: -.55, hipH: 2.05, hipW: .42, shX: 1.35, shH: 1.2, shW: .38,
-    hl: [.86, .78, .34, .22], hr: [.3, .2, .14], fl: [.5, .45, .2, .14], fr: [.2, .15, .11], swing: .42, stepH: .2,
+  /* v0.51 Stegosaurus ungulatus, 7 m: hind legs far longer than the front, head carried ~1 m up, tail well off the ground. bd = body outline [x, top, bottom,
+     half width], nk = neck sections [up, down, half width], pl = plates [x, height, width], spk = tail spike length. Sources: docs/model-accuracy.md */
+  stego: { quad: 1, sculptQ: 'stego', hide: 'mosaic', hideL: 1.12, atk: 'tail', len: 7, hipX: -.5, hipH: 2.05, hipW: .42, shX: 1.35, shH: 1.2, shW: .36,
+    hl: [1.02, .64, .24, .2], hr: [.27, .17, .15], fl: [.5, .45, .2, .14], fr: [.19, .14, .125], toes: [3, 2], thK: 1.35, swing: .42, stepH: .18,
     body: [[-.9, 2.05, .58, .5], [-.2, 2.2, .7, .6], [.5, 1.98, .64, .56], [1.2, 1.5, .5, .46], [1.6, 1.22, .38, .34]],
-    neck: [[1.95, 1.0], [2.3, .9], [2.6, .82]], neckR: [.3, .24, .2], skull: { l: .45, h: .22, w: .2, snoutH: .14, snoutW: .12, beak: 1 }, jawL: .36,
-    tail: { n: 10, L: 2.9, r0: .5, r1: .07, lift: .08, spikes: .6 }, plates: { n: 17, h: .62 },
-    col: { ...QC, b: 0x7a8a4a, d: 0x4e5a2e, l: 0xa8b874, belly: 0xd0d0a0, mark: 0x3e4a22, plate: 0xc8603a, plate2: 0xe08a4a, beak: 0x3a3020, horn: 0xeee8d0 } },
-  anky: { quad: 1, atk: 'tail', len: 7, hipX: -.4, hipH: 1.15, hipW: .62, shX: 1.3, shH: 1.0, shW: .55,
+    bd: [[-1.05, 2.42, 1.72, .27], [-.6, 2.62, 1.4, .46], [-.05, 2.66, 1.05, .62], [.5, 2.46, .86, .67], [1.0, 2.08, .76, .57], [1.42, 1.72, .78, .4]], nk: [[.25, .27, .18], [.15, .16, .115]],
+    neck: [[1.78, 1.24], [2.2, 1.2], [2.6, 1.16]], neckR: [.3, .22, .15], skull: { l: .5, h: .22, w: .2, snoutH: .14, snoutW: .12, beak: 1 }, jawL: .36,
+    tail: { n: 10, L: 2.9, r0: .4, r1: .07, lift: .08, spikes: .6 }, tw: [1.0, .72], plates: { n: 17, h: .62 }, spk: .78,
+    pl: [[2.3, .15, .16], [2.02, .2, .22], [1.74, .27, .29], [1.45, .35, .36], [1.13, .44, .43], [.8, .54, .5], [.45, .63, .56], [.08, .71, .6], [-.3, .77, .63], [-.68, .8, .64], [-1.06, .74, .6], [-1.42, .63, .53], [-1.76, .51, .45], [-2.08, .4, .37], [-2.38, .3, .29], [-2.66, .22, .22], [-2.9, .16, .17]],
+    col: { ...QC, b: 0x7a8a4a, d: 0x4e5a2e, l: 0xa8b874, belly: 0xd0d0a0, mark: 0x3e4a22, plate: 0x8a5230, plate2: 0xd08a4e, beak: 0x3a3020, horn: 0xeee8d0 } },
+  anky: { quad: 1, skin: 'ank', atk: 'tail', oneSkin: 1, capLeg: 1, len: 7, hipX: -.2, hipH: 1.15, hipW: .62, shX: 1.5, shH: 1.0, shW: .55,/* v0.41: body moved .2 m forward and tail 2.75 m so head and club sit on the sim boxes */
     hl: [.48, .42, .2, .16], hr: [.26, .2, .15], fl: [.4, .36, .16, .13], fr: [.2, .16, .13], swing: .45, stepH: .14,
-    body: [[-.9, 1.25, .45, .85], [-.2, 1.36, .52, 1.12], [.6, 1.34, .52, 1.1], [1.25, 1.15, .45, .85], [1.6, 1.0, .36, .58]],
-    neck: [[1.85, .95], [2.1, .9]], neckR: [.36, .32], skull: { l: .62, h: .36, w: .6, snoutH: .24, snoutW: .34, beak: 1, ank: 1 }, jawL: .42,
-    tail: { n: 10, L: 3.0, r0: .42, r1: .1, lift: .04, club: .62 }, osteo: 1,
+    body: [[-.7, 1.25, .45, .85], [0, 1.36, .52, 1.12], [.8, 1.34, .52, 1.1], [1.45, 1.15, .45, .85], [1.8, 1.0, .36, .58]],
+    neck: [[2.05, .95], [2.3, .9]], neckR: [.36, .32], skull: { l: .6, h: .33, w: .69, snoutH: .22, snoutW: .36, beak: 1, ank: 1 }, jawL: .41,/* v0.52: skull wider than long (largest known 64.5 x 74.5 cm, Carpenter 2004) */
+    tail: { n: 10, L: 2.75, r0: .42, r1: .1, lift: .04, club: .6, stiff: 1 }, osteo: 1,
     col: { ...QC, b: 0x5f7a8c, d: 0x3f5566, l: 0x8eaabb, belly: 0xb4c2bc, mark: 0x4a6272, plate: 0xebe4cc, plate2: 0x8a9eae, beak: 0x24303a, horn: 0xebe4cc } },
-  trike: { quad: 1, atk: 'gore', len: 8.5, hipX: -.6, hipH: 1.75, hipW: .5, shX: 1.4, shH: 1.5, shW: .5,
-    hl: [.8, .68, .3, .2], hr: [.34, .25, .17], fl: [.6, .55, .25, .16], fr: [.27, .21, .16], swing: .42, stepH: .2,
+  /* v0.51 Triceratops horridus, 8.5 m: skull with frill ~2.3 m, over a quarter of the animal; head held nose-down; three hooves in front, four behind */
+  trike: { quad: 1, sculptQ: 'trike', hide: 'mosaic', hideL: 1.1, atk: 'gore', len: 8.5, hipX: -.6, hipH: 1.75, hipW: .52, shX: 1.4, shH: 1.5, shW: .52, hdP: -.38,
+    hl: [.76, .56, .3, .2], hr: [.36, .25, .21], fl: [.57, .51, .25, .16], fr: [.27, .2, .18], toes: [4, 3], thK: 1.3, gsl: 1.6, swing: .42, stepH: .2,
     body: [[-1.1, 1.82, .68, .6], [-.3, 1.9, .8, .78], [.6, 1.84, .8, .8], [1.4, 1.62, .68, .62], [1.85, 1.45, .55, .5]],
-    neck: [[2.15, 1.42], [2.45, 1.38]], neckR: [.5, .46], skull: { l: 1.6, h: .7, w: .55, snoutH: .48, snoutW: .34, beak: 1, trike: 1 }, jawL: .9,
-    tail: { n: 10, L: 2.6, r0: .55, r1: .08, lift: .02 },
-    col: { ...QC, b: 0xc9793a, d: 0x96522a, l: 0xe6a35c, belly: 0xedc58e, mark: 0x8a4a22, frill: 0xe0a04c, frillM: 0xa8402c, frillR: 0xf4cf7c, horn: 0xf6eed8, beak: 0x5e4a2a } },
-  deino: { quad: 1, atk: 'bite', sprawl: 1, swim: 1, len: 10, hipX: -.75, hipH: .78, hipW: .48, shX: 1.15, shH: .7, shW: .45,
-    hl: [.55, .5, .22, .2], hr: [.2, .15, .11], fl: [.42, .38, .16, .14], fr: [.16, .12, .09], swing: .45, stepH: .14,
-    body: [[-1.1, .82, .4, .55], [-.3, .88, .48, .7], [.5, .86, .46, .68], [1.2, .8, .38, .55], [1.6, .76, .3, .44]],
-    neck: [[1.95, .74], [2.25, .72]], neckR: [.3, .28], skull: { l: 1.55, h: .3, w: .42, snoutH: .2, snoutW: .28, croc: 1 }, jawL: 1.45,
-    tail: { n: 12, L: 4.4, r0: .45, r1: .05, lift: 0, flat: 1, scutes: 1 }, scutes: 1,
-    col: { ...QC, b: 0x4a5a3a, d: 0x2e3a24, l: 0x7a8a5a, belly: 0xc8c8a0, mark: 0x2a3420, plate: 0x3a4a2c, mouth: 0xb8584a, horn: 0xd8d0b0 } }
+    bd: [[-1.35, 2.2, 1.3, .36], [-.85, 2.5, 1.05, .66], [-.25, 2.66, .8, .9], [.45, 2.64, .7, .98], [1.1, 2.48, .74, .86], [1.6, 2.26, .84, .64]], nk: [[.56, .55, .46], [.5, .46, .42]],
+    neck: [[1.95, 1.62], [2.25, 1.6], [2.5, 1.6]], neckR: [.5, .46, .44], skull: { l: 1.6, h: .7, w: .55, snoutH: .48, snoutW: .34, beak: 1, trike: 1 }, jawL: .9,
+    tail: { n: 10, L: 2.5, r0: .46, r1: .07, lift: -.12 }, tw: [1.02, .8],
+    col: { ...QC, b: 0xa8743e, d: 0x6e4826, l: 0xcf9c5c, belly: 0xdcc095, mark: 0x8a4a22, frill: 0xb98646, frillM: 0x7a3a24, frillR: 0xe6cf94, horn: 0xe9dfc4, beak: 0x4a3c26 } },
+  /* v0.51 Deinosuchus riograndensis, 10 m: broad snout with a swollen tip, belly near the ground, heavy domed scutes, deep flat tail about half the length */
+  deino: { quad: 1, sculptQ: 'deino', hideL: 1.15, atk: 'bite', sprawl: 1, swim: 1, len: 10, hipX: -.35, hipH: .74, hipW: .46, shX: 1.7, shH: .68, shW: .46,
+    hl: [.55, .5, .22, .22], hr: [.2, .15, .1], fl: [.42, .38, .16, .16], fr: [.16, .12, .085], toes: [4, 5], swing: .45, stepH: .14,
+    body: [[-.75, .8, .4, .5], [0, .8, .5, .74], [.7, .8, .5, .78], [1.4, .78, .44, .7], [2.0, .76, .36, .5]],
+    bd: [[-.85, 1.18, .42, .38], [-.35, 1.24, .3, .6], [.25, 1.28, .22, .78], [.95, 1.27, .2, .8], [1.55, 1.2, .24, .66], [2.0, 1.12, .34, .5]], nk: [[.32, .36, .42], [.28, .28, .38]],
+    neck: [[2.35, .76], [2.62, .74], [2.82, .72]], neckR: [.34, .32, .3], skull: { l: 1.6, h: .4, w: .92, snoutH: .26, snoutW: .6, croc: 1 }, jawL: 1.45,
+    tail: { n: 12, L: 4.7, r0: .42, r1: .1, lift: -.03, flat: 1, scutes: 1 }, tw: [.92, .74], scutes: 1,
+    col: { ...QC, b: 0x5a6446, d: 0x343c26, l: 0x7a8a5a, belly: 0xc8c8a0, mark: 0x2a3420, plate: 0x3a4a2c, mouth: 0xb8584a, horn: 0xd8d0b0 } }
 };
 const VQ = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /* two-bone IK: hip H to end A with bone lengths l1, l2; the knee bends toward pole (world/body vector) */
@@ -528,28 +583,33 @@ function buildQ(key) {
       const pm = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .05, bevelEnabled: false }), i % 3 ? M.plate : M.plate2);
       if (x > R.body[0][0] - .2) { const b = backY(x), [lx, ly] = loc(x, b[1] + b[2] * .92); pm.position.set(lx, ly - .05, s * .08 - .025); pm.rotation.x = s * .1; pelvis.add(pm) }
       else { const ti = Math.min(TL.n - 3, Math.floor((R.body[0][0] - .2 - x) / sl)), g = j.tail[ti]; pm.scale.setScalar(.8); pm.position.set(-sl * .5, g.userData.r * .85, s * .06); g.add(pm) } } }
-  if (R.osteo) { for (let r = -3; r <= 3; r++) for (let i = 0; i < 7; i++) { const x = -.9 + i * .38, b = backY(x), a = r / 3.3 * 1.25, [lx, ly] = loc(x, b[1]);
-      const c = new THREE.Mesh(new THREE.ConeGeometry(.08, .1, 5), i % 2 ? M.plate : M.plate2); c.position.set(lx, ly + Math.cos(a) * b[2] * .96, Math.sin(a) * b[3] * .96); c.quaternion.setFromUnitVectors(UP, VQ(0, Math.cos(a), Math.sin(a))); pelvis.add(c) }
-    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = -.7 + i * .45, b = backY(x), [lx, ly] = loc(x, b[1]); const c = new THREE.Mesh(new THREE.ConeGeometry(.07, .22, 4), M.plate); c.position.set(lx, ly - b[2] * .1, s * b[3] * 1.0); c.quaternion.setFromUnitVectors(UP, VQ(0, -.2, s).normalize()); pelvis.add(c) }
-    j.tail.forEach((g, i) => { if (i > TL.n - 3) return; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(.05, .14, 4), M.plate2); c.position.set(-sl * .5, 0, s * g.userData.r * 1.0); c.quaternion.setFromUnitVectors(UP, VQ(-.3, 0, s).normalize()); g.add(c) } }) }
+  /* v0.41: body section at x by linear interpolation between loft nodes (nearest-node radii put osteoderms off the skin near the neck) */
+  const bodyAt = x => { const B = R.body; if (x <= B[0][0]) return B[0]; for (let i = 0; i < B.length - 1; i++) if (x <= B[i + 1][0]) { const t = (x - B[i][0]) / (B[i + 1][0] - B[i][0]); return B[i].map((v, k) => v + (B[i + 1][k] - v) * t) } return B[B.length - 1] };
+  if (R.osteo) { const x0 = R.body[0][0]; for (let r = -3; r <= 3; r++) for (let i = 0; i < 7; i++) { const x = x0 + i * .38, b = bodyAt(x), a = r / 3.3 * 1.25, [lx, ly] = loc(x, b[1]);
+      const ny = Math.cos(a) / b[2], nz = Math.sin(a) / b[3], c = new THREE.Mesh(new THREE.ConeGeometry(.1, .16, 5), i % 2 ? M.plate : M.plate2); c.position.set(lx, ly + Math.cos(a) * b[2] * 1.0, Math.sin(a) * b[3] * 1.0); c.quaternion.setFromUnitVectors(UP, VQ(0, ny, nz).normalize()); pelvis.add(c) }
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = x0 + .2 + i * .45, b = bodyAt(x), [lx, ly] = loc(x, b[1]); const c = new THREE.Mesh(new THREE.ConeGeometry(.07, .22, 4), M.plate); c.position.set(lx, ly - b[2] * .1, s * b[3] * .97); c.quaternion.setFromUnitVectors(UP, VQ(0, -.2, s).normalize()); pelvis.add(c) }
+    j.tail.forEach((g, i) => { if (i > TL.n - 3) return; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(.05, .14, 4), M.plate2); c.position.set(-sl * .5, 0, s * g.userData.r * (R.oneSkin ? 1.08 : 1.0)); c.quaternion.setFromUnitVectors(UP, VQ(-.3, 0, s).normalize()); g.add(c) } }) }
   if (R.scutes) { for (let i = 0; i < 9; i++) { const x = -1.1 + i * .33, b = backY(x), [lx, ly] = loc(x, b[1]); for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.18, .07, .1), M.d); c.position.set(lx, ly + b[2] * .93, s * .1); pelvis.add(c) } }
     j.tail.forEach((g, i) => { const c = new THREE.Mesh(new THREE.BoxGeometry(sl * .5, g.userData.r * .5, .06), M.d); c.position.set(-sl * .5, g.userData.r * (TL.flat ? .95 : .8), 0); g.add(c) }) }
   /* legs: [hind -1, hind +1, front -1, front +1]; segments placed every frame by IK in body space */
   j.legs = []; for (const fr of [0, 1]) for (const s of [-1, 1]) { const l = fr ? R.fl : R.hl, r = fr ? R.fr : R.hr, L = { s, fr, thigh: seg(M.b), shin: seg(M.b), meta: seg(M.d), toes: [], claw: [] };
     body.add(L.thigh); body.add(L.shin); body.add(L.meta); L.knee = blob(M.b, r[1] * 1.05, r[1] * 1.05, r[1] * 1.0); body.add(L.knee); L.ank = blob(M.d, r[2] * 1.15, r[2] * 1.1, r[2] * 1.15); body.add(L.ank);
-    const nt = R.sprawl ? 4 : 3; for (let t = 0; t < nt; t++) { const toe = seg(M.d), c = new THREE.Mesh(new THREE.ConeGeometry(r[2] * .35, l[3] * .5, 4), M.claw); body.add(toe); body.add(c); L.toes.push(toe); L.claw.push(c) }
-    L.thighM = blob(M.b, 1, 1, 1); L.calfM = blob(M.b, 1, 1, 1); body.add(L.thighM); body.add(L.calfM); j.legs.push(L) }
-  { // lofted tail and body skins (same mesh code as the theropods)
+    const nt = R.toes ? R.toes[fr] : R.sprawl ? 4 : 3; for (let t = 0; t < nt; t++) { const toe = seg(M.d), c = new THREE.Mesh(new THREE.ConeGeometry(r[2] * .35, l[3] * .5, 4), M.claw); body.add(toe); body.add(c); L.toes.push(toe); L.claw.push(c) }
+    L.thighM = blob(M.b, 1, 1, 1); L.calfM = blob(M.b, 1, 1, 1); body.add(L.thighM); body.add(L.calfM); if (R.capLeg) { L.thighM.visible = L.calfM.visible = false; L.thighM.layers.set(5); L.calfM.layers.set(5) }/* v0.41: muscle blobs stacked into lumps on the short ankylosaur legs */ j.legs.push(L) }
+  if (!R.oneSkin) { // lofted tail and body skins (same mesh code as the theropods)
     const n = j.tail.length + 1, rs = 14, pos = new Float32Array(n * rs * 3), col = new Float32Array(n * rs * 3), idx = [];
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < rs; k++) { const a = i * rs + k, b = i * rs + (k + 1) % rs, c = a + rs, d = b + rs; idx.push(a, c, b, b, c, d) }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, M.b); root.add(m); j.tailSkin = { m, n, rs } }
-  { const L = [{ g: j.tail[0], ry: TL.r0 * 1.02, rz: TL.r0 * .98 }, ...BL]; j.neck.forEach((g, i) => L.push({ g, ry: R.neckR[i] * .95, rz: R.neckR[i] * .9 }));
+  { const FY = R.oneSkin ? .72 : 1.02, FZ = R.oneSkin ? 1.15 : .98, L = [{ g: j.tail[0], ry: TL.r0 * (R.oneSkin ? .95 : FY), rz: TL.r0 * (R.oneSkin ? 1.6 : FZ) }, ...BL]; j.neck.forEach((g, i) => L.push({ g, ry: R.neckR[i] * .95, rz: R.neckR[i] * .9 }));
     const hb = new THREE.Group(); hb.position.set(K.l * .12, K.h * .05, 0); head.add(hb); L.push({ g: hb, ry: K.h * .48, rz: K.w * .46 });
-    const n = L.length, rs = 18, sub = 4, N = (n - 1) * sub + 1, pos = new Float32Array(N * rs * 3), col = new Float32Array(N * rs * 3), idx = [];
+    /* v0.41 oneSkin: tail and body are one loft (the separate tail tube showed a seam and a cut edge at the hips); the tail is wide and low */
+    let LL = L; if (R.oneSkin) { const tip = new THREE.Group(); tip.position.set(-sl * .85, 0, 0); j.tail[TL.n - 1].add(tip); LL = [{ g: tip, ry: TL.r1 * .6, rz: TL.r1 * .8 }]; for (let i = TL.n - 1; i >= 1; i--) { const r = j.tail[i].userData.r; LL.push({ g: j.tail[i], ry: r * FY, rz: r * FZ }) } LL = LL.concat(L) }
+    const n = LL.length, rs = 18, sub = 4, N = (n - 1) * sub + 1, pos = new Float32Array(N * rs * 3), col = new Float32Array(N * rs * 3), idx = [];
     for (let i = 0; i < N - 1; i++) for (let k = 0; k < rs; k++) { const a = i * rs + k, b = i * rs + (k + 1) % rs, c = a + rs, d = b + rs; idx.push(a, c, b, b, c, d) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, M.b); root.add(m); j.bodySkin = { m, L, rs, sub, N } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, M.b); root.add(m); j.bodySkin = { m, L, LL, rs, sub, N } }
   root.traverse(o => { if (o.isMesh && !o.geometry.attributes.color) white(o.geometry) });
-  root.userData.j = j; root.traverse(o => { o.frustumCulled = false }); return root }
+  if (R.skin === 'ank' && !globalThis.NOANK) sculptAnk(j);/* v0.50 */
+  root.userData.j = j; root.traverse(o => { o.frustumCulled = false }); if (R.sculptQ) sculptQ(j); return root }
 
 export class QAnimator extends Animator {
   neutralQ(a, L, ahead = 0) { const R = this.R, hh = this.hh ?? a.h, c = Math.cos(hh), sn = Math.sin(hh), fx = (L.fr ? R.shX : R.hipX) + ahead, lz = L.s * (L.fr ? R.shW : R.hipW) * (R.sprawl ? 2.1 : 1.05); return [a.x + c * fx - sn * lz, a.y + sn * fx + c * lz] }
@@ -586,6 +646,7 @@ export class QAnimator extends Animator {
     /* limp: a broken leg carries less weight, that corner drops while it is planted */
     const inj = a.brk ? (a.brk.rleg ? 1 : a.brk.lleg ? -1 : 0) : 0, fi = inj ? this.feet.find(f => f.s === inj && !f.fr) : null, on = fi && fi.sw < 0 && sp > .25 ? 1 : 0;
     this.lmp = (this.lmp || 0) + (on - (this.lmp || 0)) * Math.min(1, Math.max(0, dt) * 10); hipY -= R.hipH * .08 * this.lmp;
+    { const g = this.gzS || 0; shY -= R.shH * .22 * g * g * (3 - 2 * g) }/* v0.42: grazing lowers the forequarters (elbows flex) */
     const pitch = Math.atan2(shY - hipY, R.shX - R.hipX) - Math.atan2(R.shH - R.hipH, R.shX - R.hipX);
     /* attacks: tail weapons follow the sim's tail angle; horns lower for a gore or charge; jaws open for a bite */
     let nz = 0, hz = 0, jawO = .04, lunge = 0; const as = a.st;
@@ -604,11 +665,13 @@ export class QAnimator extends Animator {
     const look = -(a.look || 0) * .7, DH = this.dh || 0;
     if (st !== 'bite') this.gyw = (this.gyw || 0) * .8;
     j.neck.forEach((g, i) => g.rotation.set(0, look * .4 - DH * .3 + (this.gyw || 0) * (i ? .35 : .5), nz * (i ? .35 : .5) - (i ? 0 : pitch * .6)));
-    j.head.rotation.set(0, look * .2, hz); j.jaw.rotation.z = -Math.min(1, jawO) * (R.skull.croc ? .55 : .5);
+    j.head.rotation.set(0, look * .2, hz + (R.hdP || 0)); this.brk = a.brk; j.jaw.rotation.z = -Math.min(1, jawO) * (R.skull.croc ? .55 : .5);
+    this.graze(a, dt, depthAt);
     /* tail: the sim's tail angle sweeps it from the base (club or spikes swing), plus sway with the stride and a lag in turns */
     const n = j.tail.length, tb = -(a.tb || 0); this.strideP = (this.strideP || 0) + Math.max(0, dt) * (sp > .2 ? Math.PI * 2 / (2 * (swT + .25)) : .5); if (!this.tl || this.tl.length !== n) this.tl = new Array(n).fill(0);
     const wpn = R.atk === 'tail', scull = SW > .001 ? SW * .18 : 0;
-    j.tail.forEach((g, i) => { const k = i / (n - 1), base = wpn ? (i === 0 ? .35 : i === 1 ? .2 : .45 / (n - 2)) : 1.1 / n, tgt = tb * base + DH * 1.2 / n * (1 + k) + Math.sin(this.strideP - i * .45) * (.015 + .05 * k) * Math.min(1, .3 + sp / 2) + Math.sin(this.swP * 2 - i * .6) * scull * (.3 + k), rate = wpn && (as === 'swing' || as === 'wind') ? 30 : 7 - 4 * k;
+    const STF = R.tail.stiff ? [.38, .28, .2, .1, .04] : null;/* v0.41: ankylosaur tail: ossified tendons stiffen the distal half, so the swing bends only the base and the handle stays straight */
+    j.tail.forEach((g, i) => { const k = i / (n - 1), sf = STF && i >= STF.length ? .15 : 1, base = STF ? (STF[i] ?? 0) : wpn ? (i === 0 ? .35 : i === 1 ? .2 : .45 / (n - 2)) : 1.1 / n, tgt = tb * base + (STF ? DH * 1.2 * (STF[i] ?? 0) * 1.5 : DH * 1.2 / n * (1 + k)) + (Math.sin(this.strideP - i * .45) * (.015 + .05 * k) * Math.min(1, .3 + sp / 2) + Math.sin(this.swP * 2 - i * .6) * scull * (.3 + k)) * sf, rate = wpn && (as === 'swing' || as === 'wind') ? 30 : 7 - 4 * k;
       this.tl[i] += (tgt - this.tl[i]) * Math.min(1, Math.max(0, dt) * rate); g.rotation.set(0, this.tl[i], i ? (R.tail.droop ?? .03) - R.tail.lift * .2 + wk * .01 : -(R.tail.lift + pitch * .5)) });
     const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1));
     this._lqs = []; j.legs.forEach((L, i) => { let q = loc.find(q => q.L === L);
@@ -627,26 +690,26 @@ export class QAnimator extends Animator {
     place(L.thigh, H, Kp, r[0], r[0] * .75); place(L.shin, Kp, A, r[1], r[1] * .78); place(L.meta, A, foot, r[2], r[2] * 1.05); L.knee.position.copy(Kp); L.ank.position.copy(A);
     muscle(L.thighM, H, Kp, .4, .55, r[0] * 1.25, r[0] * 1.1); muscle(L.calfM, Kp, A, .3, .45, r[1] * 1.1, r[1] * 1.0);
     const nt = L.toes.length; for (let t = 0; t < nt; t++) { const spread = (t - (nt - 1) / 2) * (R.sprawl ? .45 : .35), dir = VQ(Math.cos(spread), 0, Math.sin(spread) + (R.sprawl ? L.s * .3 : 0)).normalize(), tip = foot.clone().addScaledVector(dir, l[3]); tip.y = lying ? tip.y : Math.max(tip.y, q.y + .02);
-      place(L.toes[t], foot, tip, r[2] * .4, r[2] * .3); L.claw[t].position.copy(tip); L.claw[t].quaternion.setFromUnitVectors(UP, dir) } }
+      place(L.toes[t], foot, tip, r[2] * .4, r[2] * .3); L.claw[t].position.copy(tip); L.claw[t].quaternion.setFromUnitVectors(UP, dir) } if (this.j.ank) { L.meta.userData.end = foot; ankLeg(this.j, L) } }
   tilt(dp) { if (!this._lq || !dp) return; const j = this.j; j.pelvis.rotation.z += dp; const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1));
     j.legs.forEach((L, i) => this.legQ(L, this._lqs[i], pelM)); this.tailSkin() }
   ground(depthAt) { const j = this.j, R = this.R, sl = R.tail.L / R.tail.n, n = j.tail.length; let ch = false;
-    for (let it = 0; it < 2; it++) for (let i = 0; i < n; i++) { this.root.updateMatrixWorld(true); const g = j.tail[i], tip = i < n - 1 ? j.tail[i + 1].getWorldPosition(VQ()) : VQ(-sl, 0, 0).applyMatrix4(g.matrixWorld), r = (i < n - 1 ? j.tail[i + 1].userData.r : R.tail.r1) || .1;
+    for (let it = 0; it < (R.sculptQ && this.downE > .3 ? 0 : 2); it++) /* v0.51: a dead body's tail is laid out in poseDown */ for (let i = 0; i < n; i++) { this.root.updateMatrixWorld(true); const g = j.tail[i], tip = i < n - 1 ? j.tail[i + 1].getWorldPosition(VQ()) : VQ(-sl, 0, 0).applyMatrix4(g.matrixWorld), r = (i < n - 1 ? j.tail[i + 1].userData.r : R.tail.r1) || .1;
       const gy = -depthAt(tip.x, tip.z) + r * .9 + .03; if (tip.y < gy) { g.rotation.z -= Math.min(.6, Math.atan((gy - tip.y) / sl) * 1.05); ch = true } }
     { this.root.updateMatrixWorld(true); const K = R.skull, hp = VQ(K.l * .7, -K.h * .45, 0).applyMatrix4(j.head.matrixWorld), gy = -depthAt(hp.x, hp.z) + .05;
       if (hp.y < gy) { const d = Math.min(.6, Math.atan((gy - hp.y) / Math.max(.6, K.l)) * 1.2); j.neck[0].rotation.z += d * .6; (j.neck[1] || j.neck[0]).rotation.z += d * .4; ch = true } }
     if (ch) this.tailSkin() }
   /* v0.36 (Domas: "the trike is charging sideways"): a quadruped turns its body about the hips to bring the horns round, instead of sliding sideways */
   yawP(ang) { const R = this.R; if (!R.quad || R.atk !== 'gore' || this.rolling) return; this.ayS = this.ayS == null ? ang : this.ayS + Math.max(-(R.ayV ?? .05), Math.min(R.ayV ?? .05, ang - this.ayS)); if (Math.abs(this.ayS) < 1e-4) return; this.root.updateMatrixWorld(true); const pv = VQ(R.hipX, 0, 0).applyMatrix4(this.root.matrixWorld); this.root.rotateY(-this.ayS); this.root.updateMatrixWorld(true); const p2 = VQ(R.hipX, 0, 0).applyMatrix4(this.root.matrixWorld); this.root.position.x += pv.x - p2.x; this.root.position.z += pv.z - p2.z; this.root.updateMatrixWorld(true) }
-  aim(T, w) { const j = this.j, R = this.R, K = R.skull; if (!this._lq || !(w > 0)) { this.axS = 0; if (this.rfS && this.R.quad) { this.rfS -= Math.sign(this.rfS) * Math.min(Math.abs(this.rfS), this.R.rfV ?? .1); this.root.updateMatrixWorld(true); const rv = VQ(this.rfS, 0, 0).applyQuaternion(this.root.quaternion); this.root.position.x += rv.x; this.root.position.z += rv.z; this.ayS = this.ayS || 1e-9; this._rfm = 1 } else this._rfm = 0; if (this.ayS) { this.yawP(0); if (this._lq && (Math.abs(this.ayS) > 1e-3 || this._rfm)) { const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1)); j.legs.forEach((L, i) => this.legQ(L, this._lqs[i], pelM)) } } return null } if (R.atk === 'tail') { const P0 = this.aimTail(T, w); /* v0.36: a club or spike that can't reach by swinging alone: the body steps up to 1 m toward the target, feet stay planted */
+  aim(T, w) { const j = this.j, R = this.R, K = R.skull; if (!this._lq || !(w > 0)) { this.axS = 0; if (this.rfS && this.R.quad) { this.rfS -= Math.sign(this.rfS) * Math.min(Math.abs(this.rfS), this.R.rfV ?? .1); this.root.updateMatrixWorld(true); const rv = VQ(this.rfS, 0, 0).applyQuaternion(this.root.quaternion); this.root.position.x += rv.x; this.root.position.z += rv.z; this.ayS = this.ayS || 1e-9; this._rfm = 1 } else this._rfm = 0; if (this.ayS) { this.yawP(0); if (this._lq && (Math.abs(this.ayS) > 1e-3 || this._rfm)) { const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1)); j.legs.forEach((L, i) => this.legQ(L, this._lqs[i], pelM)) } } return null } if (R.atk === 'tail') { if (this.clw) w = 1 - Math.pow(1 - Math.min(1, w) ** 2, .125); /* aimTail closes w of the gap in each of its 4 passes, twice over: with opt clw the club arrives when w reaches 1, not frames before */ const P0 = this.aimTail(T, w); /* v0.36: a club or spike that can't reach by swinging alone: the body steps up to 1 m toward the target, feet stay planted */
       const lt = this.root.worldToLocal(T.clone()), lp = this.root.worldToLocal(P0.clone()); let dx = (lt.x - lp.x) * w, dz = (lt.z - lp.z) * w; const Lb = Math.hypot(dx, dz), mx = Math.min(1, .5 * R.hipH + .2); if (Lb < .15) return P0; if (Lb > mx) { dx *= mx / Lb; dz *= mx / Lb }
-      j.body.position.x += dx; j.body.position.z += dz; const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1)); j.legs.forEach((L, i) => this.legQ(L, this._lqs[i], pelM)); return this.aimTail(T, w * .5) }
+      j.body.position.x += dx; j.body.position.z += dz; const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1)); j.legs.forEach((L, i) => this.legQ(L, this._lqs[i], pelM)); return this.aimTail(T, this.clw ? w : w * .5) }
     const jawP = () => { this.root.updateMatrixWorld(true); return R.atk === 'gore' ? VQ(K.l * .35 + .8, K.h * .55 + .4, 0).applyMatrix4(j.skull.matrixWorld) : VQ(K.l * .9, -K.h * .2, 0).applyMatrix4(j.head.matrixWorld) };
-    const bn = j.neck.map(g => g.rotation.z), bh = j.head.rotation.z, bp = j.pelvis.rotation.z, G = R.atk === 'gore', setX = x => { j.neck.forEach((g, i) => g.rotation.z = bn[i] - x * (i ? .3 : .45)); j.head.rotation.z = bh + x * .1; if (G) j.pelvis.rotation.z = bp - Math.min(0, x) * .3 /* a high target: the front rears up */ };
+    const bn = j.neck.map(g => g.rotation.z), bh = j.head.rotation.z, bp = j.pelvis.rotation.z, G = R.atk === 'gore', setX = x => { j.neck.forEach((g, i) => g.rotation.z = bn[i] - x * (i ? .3 : .45)); j.head.rotation.z = bh + (G && x < 0 && R.hdP ? -x * .3 : x * .1); if (G) j.pelvis.rotation.z = bp - Math.min(0, x) * .3 /* a high target: the front rears up */ };
     let x0 = 0, y0 = jawP().y - T.y; if (Math.abs(y0) > .05) { let x1 = y0 > 0 ? .5 : -.3; setX(x1); let y1 = jawP().y - T.y;
       for (let it = 0; it < 5 && Math.abs(y1) > .04; it++) { const d = y1 - y0, x2 = Math.max(G ? -(R.rmx ?? 1.3) : -.6, Math.min(1.4, Math.abs(d) > 1e-4 ? x1 - y1 * (x1 - x0) / d : x1 + .2)); x0 = x1; y0 = y1; x1 = x2; setX(x1); y1 = jawP().y - T.y } const xt = x1 * w; this.axS = this.axS == null ? xt : this.axS + Math.max(-(R.aimV ?? .09), Math.min(R.aimV ?? .09, xt - this.axS)); setX(this.axS) }/* v0.35: the neck and the rear-up move at most aimV rad a frame */
     if (R.quad && G && !this.rolling) { const t0 = this.root.worldToLocal(T.clone()), j0 = this.root.worldToLocal(jawP()), px = R.hipX; this.yawP(Math.max(-(R.yMax ?? .75), Math.min(R.yMax ?? .75, (Math.atan2(t0.z, t0.x - px) - Math.atan2(j0.z, j0.x - px)) * w))) }
-    const J = jawP(), lt = this.root.worldToLocal(T.clone()), lj = this.root.worldToLocal(J.clone()); let dx = (lt.x - lj.x) * w, dz = (lt.z - lj.z) * w; const Lb = Math.hypot(dx, dz), mx = this.rolling ? 2.5 : (R.atk === 'gore' ? (R.gsl ?? 1.1) : .5) * R.hipH; if (Lb > mx) { dx *= mx / Lb; dz *= mx / Lb }
+    const J = jawP(), lt = this.root.worldToLocal(T.clone()), lj = this.root.worldToLocal(J.clone()); let dx = (lt.x - lj.x) * w, dz = (lt.z - lj.z) * w; const Lb = Math.hypot(dx, dz), mx = this.rolling ? 3.8 : (R.atk === 'gore' ? (R.gsl ?? 1.1) : .5) * R.hipH; if (Lb > mx) { dx *= mx / Lb; dz *= mx / Lb }
     { const L2 = Math.hypot(dx, dz), bs = (R.bsl ?? .25) * R.hipH, kb = L2 > bs ? bs / L2 : 1; j.body.position.x += dx * kb; j.body.position.z += dz * kb; if (R.quad) { const f = kb < 1 ? dx * (1 - kb) : 0; this.rfS = (this.rfS || 0) + Math.max(-(R.rfV ?? .1), Math.min(R.rfV ?? .1, f - (this.rfS || 0))); const rv = VQ(this.rfS, 0, 0).applyQuaternion(this.root.quaternion); this.root.position.x += rv.x; this.root.position.z += rv.z }/* v0.36: the forward lunge eases in and out (no one-frame jumps) */ else if (kb < 1) { const rv = VQ(dx * (1 - kb), 0, dz * (1 - kb)).applyQuaternion(this.root.quaternion);/* v0.36: a quadruped never slides sideways; only a forward lunge moves the whole animal */ this.root.position.x += rv.x; this.root.position.z += rv.z } }/* v0.35: the body leans at most bsl x hip height over planted feet; the rest moves the whole animal, so the legs never over-reach */ const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1));
     j.legs.forEach((L, i) => this.legQ(L, this._lqs[i], pelM)); this.tailSkin(); return jawP() }
   /* death: one continuous topple onto the side, legs go stiff and rest on the ground out from the belly, head down */
@@ -657,14 +720,14 @@ export class QAnimator extends Animator {
     j.neck.forEach((g, i) => g.rotation.set(0, -.1 * e * rs, -(i ? .1 : .2) * e)); j.head.rotation.set(-(this.hdR ?? .3) * roll, 0, -.15 * e); j.jaw.rotation.z = -(this.jwO ?? .3) * e * .5 - .05;
     j.tail.forEach((g, i) => g.rotation.set(0, .04 * e, i ? -.01 * e : 0));
     if (b > 0 && S) { const mr = (o, q) => { o.x += (q.x - o.x) * b; o.y += (q.y - o.y) * b; o.z += (q.z - o.z) * b }; j.neck.forEach((g, i) => S.nk[i] && mr(g.rotation, S.nk[i])); mr(j.head.rotation, S.hd); j.tail.forEach((g, i) => S.tl[i] && mr(g.rotation, S.tl[i])); mr(j.pelvis.position, S.pp); mr(j.pelvis.rotation, S.pr); mr(j.body.position, S.bp) }
-    this.downE = e; this.tailSkin();
+    this.downE = e; if (R.sculptQ) this.layTail(e);/* v0.51: a rolled Deinosuchus curled its tail into a ring */ this.tailSkin();
     const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), VQ(1, 1, 1));
     j.legs.forEach((L, i) => { const l = L.fr ? R.fl : R.hl, pl = (this._lqs && this._lqs[i]) || { x: L.fr ? R.shX : R.hipX, y: 0, z: L.s * R.hipW }, w = ease(Math.min(1, e * 1.15)), LL = l[0] + l[1] + l[2], gx = (L.fr ? R.shX + .25 * LL : R.hipX + (L.s * rs > 0 ? .2 : -.15) * LL), gz = -rs * (half * .6 + LL * (L.s * rs > 0 ? .8 : .65));
       this.legQ(L, { f: { sw: -1 }, x: pl.x + (gx - pl.x) * w, y: (L.s * rs > 0 ? .3 : .1) * LL * w, z: pl.z + (gz - pl.z) * w }, pelM, w > .5) }) }
 }
 
 /* v0.35 (ep13): subadult Triceratops = the adult rig scaled isometrically (skull 1.65 m vs 2.1 m adult, Horner & Goodwin 2006) */
-const SKQ = new Set(["quad", "atk", "n", "col", "beak", "trike", "swing", "sprawl", "swim", "flat", "scutes", "osteo", "ank", "croc"]);
+const SKQ = new Set(["quad", "atk", "n", "col", "beak", "trike", "swing", "sprawl", "swim", "flat", "scutes", "osteo", "ank", "croc", "sculptQ", "hide", "hideL", "hdP", "toes", "thK", "tw", "lift"]);
 function scaleQ(o, s) { if (typeof o === "number") return o * s; if (Array.isArray(o)) return o.map(v => scaleQ(v, s)); if (o && typeof o === "object") { const r = {}; for (const k in o) r[k] = SKQ.has(k) ? o[k] : scaleQ(o[k], s); return r } return o }
-RIGQ.ttrike = scaleQ(RIGQ.trike, 6.5 / 8.5); RIGQ.ttrike.gsl = 2.3; RIGQ.ttrike.gyS = .6; RIGQ.ttrike.gTs = .3;/* v0.35: pack gores swing wide */
+RIGQ.ttrike = scaleQ(RIGQ.trike, 6.5 / 8.5); RIGQ.ttrike.qs = 6.5 / 8.5; RIGQ.ttrike.gsl = 2.3; RIGQ.ttrike.gyS = .6; RIGQ.ttrike.gTs = .3;/* v0.35: pack gores swing wide */
 Object.assign(RIG, RIGQ);
