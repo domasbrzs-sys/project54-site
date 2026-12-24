@@ -15,7 +15,7 @@ function biped(B, o) { const R = copy(B), H0 = B.hipH, H = H0 * o.fh, X = x => B
   const S = R.skull; S.l *= o.sk[0]; S.h *= o.sk[1]; S.w *= o.sk[2]; S.snoutH *= o.sk[3]; S.snoutW *= o.sk[4]; if (o.deep === 0) S.deep = 0; if (o.teeth) S.teeth = o.teeth; R.jawL *= o.sk[0];
   R.tail.L *= o.tl ?? 1; R.tail.r0 *= o.tr ?? k; R.arm = R.arm.map(v => v * (o.arm ?? 1)); R.armX = X(B.armX); R.armY = Y(B.armY);
   if (o.sail != null && R.sail) { R.sail.h *= o.sail; R.sail.pts = R.sail.pts.map(([x, h]) => [x, h * o.sail]) } if (o.fin && R.tail.fin) R.tail.fin = R.tail.fin.map(v => v * o.fin);
-  if (o.nhorn && S.nhorn) S.nhorn = S.nhorn.map(v => v * o.nhorn); if (o.bulk) R.bulk = o.bulk; if (o.coat) { R.hide = 'feather'; R.hideL = o.coat }
+  if (o.nhorn && S.nhorn) S.nhorn = S.nhorn.map(v => v * o.nhorn); if (o.sickle) R.sickle *= o.sickle; if (o.claw && R.claw) R.claw *= o.claw; if (o.bulk) R.bulk = o.bulk; if (o.coat) { R.hide = 'feather'; R.hideL = o.coat }
   return R }
 
 const SHEET = {
@@ -27,6 +27,12 @@ const SHEET = {
   cerato: [{ fh: .94, tk: .98, nl: .8, sk: [1.05, 1.45, 1.6, 1.3, 1.5], teeth: .5, tl: .72, tr: 1.15, arm: .8, lt: .9, nhorn: .5, eye: 2 }, { fh: 1.1, tk: .88, nl: .95, sk: [.95, 1, 1.05, .95, 1], lt: .85, nhorn: .55, eye: 1.4 }, { fh: 1.05, tk: .94, nl: 1, sk: [1, 1, 1, 1, 1], nhorn: .8, eye: 1.1 }],
   /* Spinosaurus: a low ridge instead of a sail (no hatchling is known; guessed from other tall-spined animals) */
   spino: [{ fh: 1.08, tk: 1, nl: .66, bl: .82, sk: [.86, 1.7, 1.8, 1.5, 1.6], tl: .74, lt: .85, sail: .2, fin: .55, eye: 2 }, { fh: 1.08, tk: .95, nl: .85, sk: [.85, 1.1, 1.1, 1, 1.05], sail: .42, fin: .75, eye: 1.4 }, { fh: 1.03, tk: .98, nl: .95, sk: [.95, 1, 1, 1, 1], sail: .72, fin: .9, eye: 1.1 }],
+  /* Utahraptor: a downy hatchling with stub wings and a small toe claw (feathering inferred from smaller dromaeosaurs) */
+  utah: [{ fh: 1.04, tk: 1.02, nl: .82, sk: [.98, 1.4, 1.45, 1.15, 1.3], teeth: .5, tl: .62, arm: .62, lt: .85, eye: 2, sickle: .5, coat: 1.6, col: { b: 0xb8a68c, d: 0x7c6a54, l: 0xd8c8b0, belly: 0xece2d0, mark: 0x8a785e, f: 0x9a886e, f2: 0xd8ccb8 } }, { fh: 1.1, tk: .9, nl: .95, sk: [.95, 1.05, 1.1, 1, 1.05], tl: .85, arm: .8, lt: .85, eye: 1.4, sickle: .7 }, { fh: 1.05, tk: .94, nl: 1, sk: [1, 1, 1, 1, 1], tl: .95, arm: .93, eye: 1.1, sickle: .88 }],
+  /* Baryonyx: a short-snouted young whose jaws stretch and thumb claws grow (no hatchling is known; guessed from crocodile-like snout growth) */
+  bary: [{ fh: 1.06, tk: .98, nl: .66, sk: [.74, 1.75, 1.7, 1.6, 1.5], tl: .72, arm: .8, lt: .85, eye: 2.1, claw: .5 }, { fh: 1.1, tk: .88, nl: .85, sk: [.85, 1.15, 1.15, 1.1, 1.1], tl: .9, arm: .9, lt: .85, eye: 1.45, claw: .7 }, { fh: 1.04, tk: .94, nl: .95, sk: [.95, 1, 1, 1, 1], tl: .97, eye: 1.15, claw: .88 }],
+  /* Stegosaurus: low plates and stub spikes that rise with age (the plate growth is a guess) */
+  stego: [{ qs: 1.5, bodyH: .92, bodyW: 1.02, legs: .94, tail: .72, tailR: .9, plate: .3, spike: .3, eye: 1.8 }, { qs: 1.22, bodyH: .94, bodyW: .94, legs: 1, tail: .88, tailR: .9, plate: .55, spike: .55, eye: 1.4 }, { qs: 1.07, bodyH: .97, bodyW: .96, legs: 1, tail: .97, tailR: .96, plate: .8, spike: .8, eye: 1.15 }],
   /* Triceratops: big-eyed short face, stub horns, short frill with a scalloped rim; the horns lengthen curving back, then turn forward (Horner & Goodwin 2006) */
   trike: [{ qs: 1.24, bodyH: 1.02, bodyW: .92, legs: 1.08, tail: .7, frill: .66, horn: .26, back: .6, nose: .2, cheek: .4, scal: 1.9, snout: .74, eye: 2 }, { qs: 1.1, bodyH: .98, bodyW: .9, legs: 1.05, tail: .85, frill: .68, horn: .5, back: .95, nose: .5, cheek: .7, scal: 1.6, snout: .88, eye: 1.4 }, { qs: 1.03, bodyH: .97, bodyW: .94, legs: 1.02, tail: 1, frill: .86, horn: .8, back: .35, nose: .8, cheek: .9, scal: 1.25, snout: .96, eye: 1.15 }],
   /* Ankylosaurus: low and round with small loose studs and no club; club bones only fuse late (Arbour & Currie 2013; Pinacosaurus young have no clubs) */
@@ -36,6 +42,7 @@ function quad(B, o) { const R = copy(B), H0 = B.hipH, dy = B.hipH * (o.legs - 1)
   R.hipH += dy; R.shH += dy; R.hl = B.hl.map(v => v * o.legs); R.fl = B.fl.map(v => v * o.legs); R.hipW *= o.bodyW; R.shW *= o.bodyW;
   R.body = B.body.map(([x, y, h, w]) => [x, Y(y), h * o.bodyH, w * o.bodyW]); if (B.bd) R.bd = B.bd.map(([x, t, b, w, p]) => { const c = (t + b) / 2, h = (t - b) / 2 * o.bodyH; return p == null ? [x, Y(c + h), Y(c - h), w * o.bodyW] : [x, Y(c + h), Y(c - h), w * o.bodyW, p] });
   R.neck = B.neck.map(([x, y]) => [x, Y(y)]); R.tail.L *= o.tail; R.tail.r0 *= o.tailR ?? .85;
+  if (o.plate) { R.pl = B.pl.map(([x, h, w]) => [x, h * o.plate, w * (.35 + .65 * o.plate)]); R.spk *= o.spike }
   if (o.qs) R.qs = o.qs; if (o.sk) { R.skull.l *= o.sk[0]; R.skull.h *= o.sk[1]; R.skull.w *= o.sk[2]; R.jawL *= o.sk[0] } return R }
 
 export const hasYoung = key => !!SHEET[key];

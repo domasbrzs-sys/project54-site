@@ -2,7 +2,7 @@
 // Flow: choose a first dinosaur -> it hatches -> home -> pick an opponent -> it walks into the arena -> fight -> result.
 // Hunts grow the dinosaur and earn research; research hatches new species in the dinosaur tree. PANGAEA is its own screen.
 (() => {
-const VER = '0.7.1-beta';
+const VER = '0.8.0-beta';
 const $ = id => document.getElementById(id), menu = $('menu'), HUD = $('c'), bite = $('bite'), run = $('run'), I = window.__inp;
 const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x };
 const button = (text, fn, cls) => { const b = el('button', cls, text); b.onclick = fn; return b };
@@ -25,15 +25,30 @@ const DINO = {
     len: [.8, 3, 5.8, 8.5], eggs: ['#cfa08a', '#9c6a58', '#5e362c', '#ecc8b8'], names: ['Ripper', 'Ruby', 'Dash', 'Viper', 'Copper'], grow: ['', 'Longer legs and a longer reach.', 'Small crests rise over the eyes.', 'Full adult. Crested brow and hooked claws.'] },
   spino: { name: 'Spinosaurus', full: 'Spinosaurus aegyptiacus', role: 'pred', cls: 'Heavy', mass: '7.4 t', era: 'Late Cretaceous, about 99 to 94 million years ago', where: 'North Africa', line: 'A river giant with a sail on its back and a snout made for fish.', fact: 'It is the longest meat-eating dinosaur known.',
     len: [1.2, 5, 9.5, 14], eggs: ['#8fb3b0', '#5e8583', '#30504f', '#c4dedb'], names: ['Delta', 'River', 'Fin', 'Nile', 'Storm'], grow: ['', 'The snout stretches and the back ridge rises.', 'The ridge becomes a sail.', 'Full adult. Tall sail and long jaws.'] },
+  utah: { name: 'Utahraptor', full: 'Utahraptor ostrommaysi', role: 'pred', cls: 'Light', mass: '0.3 t', era: 'Early Cretaceous, about 139 to 135 million years ago', where: 'North America', line: 'Feathered, light and very quick to turn. It bites often and never stands still.', fact: 'The hooked claw on its second toe was held off the ground when it walked.',
+    len: [.5, 2, 4, 6], eggs: ['#8fa9a6', '#5f7f7c', '#2f4a48', '#c8dcd8'], names: ['Talon', 'Sky', 'Jinx', 'Hawk', 'Willow'], grow: ['', 'The down gives way to real feathers.', 'Arm feathers grow long and the toe claw curves.', 'Full adult. Full wings and a sickle claw.'] },
+  bary: { name: 'Baryonyx', full: 'Baryonyx walkeri', role: 'pred', cls: 'Middle', mass: '1.7 t', era: 'Early Cretaceous, about 130 to 125 million years ago', where: 'Europe', line: 'A fish hunter with huge thumb claws. They rake while the jaws hold on.', fact: 'Its name means heavy claw. Fish scales were found where its stomach had been.',
+    len: [.8, 3, 5.8, 8.5], eggs: ['#a9ac86', '#7c7f58', '#46492e', '#d4d6b4'], names: ['Hook', 'Reed', 'Otter', 'Marsh', 'Kai'], grow: ['', 'The snout stretches out for fishing.', 'The thumb claws get long and strong.', 'Full adult. Long narrow jaws and heavy claws.'] },
+  stego: { name: 'Stegosaurus', full: 'Stegosaurus', role: 'club', cls: 'Middle', mass: '3.8 t', era: 'Late Jurassic, about 155 to 150 million years ago', where: 'North America', line: 'Slow in front, dangerous behind. Four tail spikes that leave deep wounds.', fact: 'An Allosaurus tail bone was found with a hole that fits a Stegosaurus spike.',
+    len: [.7, 2.5, 4.5, 7], eggs: ['#b9bd7e', '#8b9050', '#545a2c', '#dde0b0'], names: ['Spike', 'Fern', 'Juno', 'Basil', 'Cliff'], grow: ['', 'The back plates start to rise.', 'Taller plates and longer tail spikes.', 'Full adult. Tall plates and four long spikes.'] },
 };
 const STARTERS = ['trex', 'trike', 'anky'], STAGES = ['Hatchling', 'Juvenile', 'Subadult', 'Adult'], STEND = [3, 7, 13, 1e9]; // hunt days that end each stage
 const PITCH = [[900, 1700], [650, 1200], [380, 760], [150, 320]]; // roar pitch per stage
 // the arenas are keyed by pair in this order; any two animals can meet
-const PAIRS = ['spino-cerato', 'trex-trike', 'allo-anky', 'trex-anky', 'trike-anky', 'allo-cerato', 'trex-allo', 'trex-spino', 'trex-cerato', 'allo-spino', 'allo-trike', 'spino-trike', 'spino-anky', 'cerato-trike', 'cerato-anky'];
+const PAIRS = ['spino-cerato', 'trex-trike', 'allo-anky', 'trex-anky', 'trike-anky', 'allo-cerato', 'trex-allo', 'trex-spino', 'trex-cerato', 'allo-spino', 'allo-trike', 'spino-trike', 'spino-anky', 'cerato-trike', 'cerato-anky',
+  'utah-trex', 'utah-trike', 'utah-anky', 'utah-cerato', 'utah-allo', 'utah-spino', 'utah-bary', 'utah-stego', 'bary-trex', 'bary-trike', 'bary-anky', 'bary-cerato', 'bary-allo', 'spino-bary', 'bary-stego', 'trex-stego', 'trike-stego', 'stego-anky', 'cerato-stego', 'allo-stego', 'spino-stego'];
 const matchup = (me, foe) => { const p = PAIRS.find(p => p === me + '-' + foe); return p ? [p, 0] : [foe + '-' + me, 1] };
 // how hard each opponent is for a scripted player (easy level): 0 easier, 1 even, 2 hard. Measured with `node game/test/bots.mjs 24 matrix`.
-const HARD = { trex: { trike: 0, anky: 0, cerato: 0, allo: 0, spino: 0 }, trike: { trex: 0, anky: 1, cerato: 2, allo: 2, spino: 0 }, anky: { trex: 0, trike: 2, cerato: 1, allo: 0, spino: 0 },
-  cerato: { trex: 0, trike: 2, anky: 0, allo: 0, spino: 1 }, allo: { trex: 0, trike: 2, anky: 0, cerato: 0, spino: 1 }, spino: { trex: 0, trike: 0, anky: 0, cerato: 0, allo: 0 } }; window.__dino = DINO; window.__matchup = matchup; // test hooks
+const HARD = {
+  trex: { trike: 0, anky: 0, cerato: 0, allo: 0, spino: 0, utah: 0, bary: 0, stego: 0 },
+  trike: { trex: 0, anky: 1, cerato: 2, allo: 2, spino: 0, utah: 2, bary: 2, stego: 0 },
+  anky: { trex: 0, trike: 2, cerato: 1, allo: 0, spino: 0, utah: 2, bary: 0, stego: 2 },
+  cerato: { trex: 0, trike: 2, anky: 0, allo: 0, spino: 1, utah: 0, bary: 0, stego: 0 },
+  allo: { trex: 0, trike: 2, anky: 0, cerato: 0, spino: 1, utah: 0, bary: 0, stego: 0 },
+  spino: { trex: 0, trike: 0, anky: 0, cerato: 0, allo: 0, utah: 0, bary: 0, stego: 0 },
+  utah: { trex: 0, trike: 2, anky: 0, cerato: 0, allo: 0, spino: 0, bary: 1, stego: 2 },
+  bary: { trex: 1, trike: 2, anky: 0, cerato: 0, allo: 0, spino: 2, utah: 0, stego: 0 },
+  stego: { trex: 0, trike: 2, anky: 2, cerato: 1, allo: 0, spino: 1, utah: 2, bary: 0 } }; window.__dino = DINO; window.__matchup = matchup; // test hooks
 
 /* ---------- save: your dinosaurs, research, discoveries ---------- */
 // ma_dino = the active dinosaur (as in earlier versions), ma_dinos = all of them by species, ma_rp = research, ma_seen = species you have met
@@ -98,13 +113,13 @@ function pickFoe() { const s = screen('pick', el('div', 'page')), top = el('div'
   s.append(el('small', '', 'Your opponent is the same age as your dinosaur. Weights are for adults and estimated.')) }
 
 // 4. the dinosaur tree: three branches, light to heavy. Research from hunts hatches new species; it can never be bought.
-const COST = { cerato: 150, allo: 300, trex: 500, spino: 500, anky: 400, trike: 400 };
+const COST = { cerato: 150, utah: 150, bary: 300, stego: 300, allo: 300, trex: 500, spino: 500, anky: 400, trike: 400 };
 // Four or five species in every box (Domas, 23 Dec); the names of the later ones were agreed with Domas the same day:
 // 'key' = playable, '?key' = planned, shown as that model's outline, '?' = planned, no model yet.
 const TREE = [
-  { t: 'Hunters', nodes: [['cerato', '?utah', '?', '?'], ['allo', '?', '?', '?'], ['trex', '?giga', '?carcha', '?acro', '?tyranno']] }, // light: Nanotyrannus, Cryolophosaurus; middle: Carnotaurus, Yutyrannus, Maip
-  { t: 'River', nodes: [['?', '?', '?', '?'], ['?bary', '?sucho', '?', '?'], ['spino', '?deino', '?', '?']] }, // light: Dilophosaurus, Koolasuchus, Kaprosuchus, Irritator; middle: Sarcosuchus, Ouranosaurus; heavy: Deinocheirus, Lurdusaurus
-  { t: 'Horns and armour', nodes: [['?', '?', '?', '?'], ['?stego', '?', '?', '?', '?'], ['anky', 'trike', '?', '?']] }]; // light: Pachycephalosaurus, Zuniceratops, Scelidosaurus, Huayangosaurus; middle: Styracosaurus, Pachyrhinosaurus, Iguanodon, Euoplocephalus; heavy: Therizinosaurus, Edmontosaurus
+  { t: 'Hunters', nodes: [['cerato', 'utah', '?', '?'], ['allo', '?', '?', '?'], ['trex', '?giga', '?carcha', '?acro', '?tyranno']] }, // light: Nanotyrannus, Cryolophosaurus; middle: Carnotaurus, Yutyrannus, Maip
+  { t: 'River', nodes: [['?', '?', '?', '?'], ['bary', '?sucho', '?', '?'], ['spino', '?deino', '?', '?']] }, // light: Dilophosaurus, Koolasuchus, Kaprosuchus, Irritator; middle: Sarcosuchus, Ouranosaurus; heavy: Deinocheirus, Lurdusaurus
+  { t: 'Horns and armour', nodes: [['?', '?', '?', '?'], ['stego', '?', '?', '?', '?'], ['anky', 'trike', '?', '?']] }]; // light: Pachycephalosaurus, Zuniceratops, Scelidosaurus, Huayangosaurus; middle: Styracosaurus, Pachyrhinosaurus, Iguanodon, Euoplocephalus; heavy: Therizinosaurus, Edmontosaurus
 // open: the lightest playable one of its branch, or next to one you have raised
 function isOpen(k) { const rows = TREE.find(b => b.nodes.flat().includes(k)).nodes.map(r => r.filter(x => DINO[x])).filter(r => r.length), i = rows.findIndex(r => r.includes(k)); return i === 0 || [i - 1, i, i + 1].some(j => rows[j] && rows[j].some(x => ALL[x])) }
 const canHatch = k => DINO[k] && !ALL[k] && isOpen(k) && RP >= COST[k];
@@ -183,7 +198,7 @@ function stageMoment(a, b) { const k = DN.key, D = DINO[k];
 
 /* ---------- the hunt ---------- */
 let go = false, CS = null, last = 0; const WALK = { d: 11, s: 3.4 };
-const showControls = role => { bite.innerHTML = (role === 'pred' ? 'Bite' : role === 'horn' ? 'Gore' : 'Club') + '<small>Space</small>'; run.innerHTML = (role === 'horn' ? 'Charge' : 'Run') + '<small>Shift</small>' };
+const showControls = role => { bite.innerHTML = (role === 'pred' ? 'Bite' : role === 'horn' ? 'Gore' : DN.key === 'stego' ? 'Spikes' : 'Club') + '<small>Space</small>'; run.innerHTML = (role === 'horn' ? 'Charge' : 'Run') + '<small>Shift</small>' };
 function huntSeed(foe) { let h = 0; for (const c of today() + DN.key + foe) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 1 + h % 120 }
 // the walk-out happens in the arena itself: the camera follows your dinosaur in, then opens up on the opponent
 function begin(foe) { const st = stageOf(DN), [pair, side] = matchup(DN.key, foe), first = !DN.days.includes(today()), d = level(); audio(); look(null); CS = { key: DN.key, foe, pair, side, d }; showControls(DINO[DN.key].role);
