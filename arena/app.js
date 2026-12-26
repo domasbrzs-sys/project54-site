@@ -2,7 +2,7 @@
 // Flow: choose a first dinosaur -> it hatches -> home -> pick an opponent -> it walks into the arena -> fight -> result.
 // Hunts grow the dinosaur and earn research; research hatches new species in the dinosaur tree. PANGAEA is its own screen.
 (() => {
-const VER = '0.8.0-beta';
+const VER = '0.8.1-beta';
 const $ = id => document.getElementById(id), menu = $('menu'), HUD = $('c'), bite = $('bite'), run = $('run'), I = window.__inp;
 const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x };
 const button = (text, fn, cls) => { const b = el('button', cls, text); b.onclick = fn; return b };

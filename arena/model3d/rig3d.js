@@ -21,6 +21,12 @@ const UP = new THREE.Vector3(0, 1, 0), XA = new THREE.Vector3(1, 0, 0), tv = new
 const SCU = (() => { const g = new THREE.ConeGeometry(1, 1.6, 4); g.rotateY(Math.PI / 4); return g })();
 /* a muscle blob between a and b: centred at t along the bone, long axis along it */
 function muscle(o, a, b, t, lx, ry, rz) { tv.subVectors(b, a); const L = tv.length() || 1e-4; o.position.copy(a).addScaledVector(tv, t); tq.setFromUnitVectors(XA, tv.multiplyScalar(1 / L)); o.quaternion.copy(tq); o.scale.set(L * lx, ry, rz) }
+/* v0.55 (Domas, ep19: "the hands do a lot of stretching"): every arm pose goes through here. A.wr keeps the wrist: the sculpted skin moves A.cl out to the fingertip,
+   and reading the wrist back from A.cl made the forearm longer on every extra skin pass of a frame. Bones keep their length, the elbow never opens past ~130 deg, and the arm turns at most mx rad per call */
+const dirTo = (o, d, mx) => { const an = o.angleTo(d); if (an < 1e-4 || an <= mx) return d.clone(); let ax = o.clone().cross(d); if (ax.lengthSq() < 1e-8) ax = new THREE.Vector3(0, 0, 1); return o.clone().applyAxisAngle(ax.normalize(), mx) };
+function poseArm(A, R, eD, wD, mx = 9) { const L0 = R.arm[0] * .97, L1 = R.arm[1] * .84; let e = eD.clone().normalize(), f = wD.clone().normalize(); if (A.eD && mx < 9) { e = dirTo(A.eD, e, mx); f = dirTo(A.fD, f, mx * 1.3) }
+  const MB = .87; { const b = e.angleTo(f); if (b < MB) { let ax = e.clone().cross(f); if (ax.z < .2) ax.set(0, 0, 1); f = e.clone().applyAxisAngle(ax.normalize(), MB) } } A.eD = e.clone(); A.fD = f.clone();
+  const s0 = new THREE.Vector3(), e0 = e.clone().multiplyScalar(L0), w0 = e0.clone().addScaledVector(f, L1); place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); A.wr = w0; wing(A, e0, w0, R) }
 /* v0.34: feathered arm: a panel hanging from the forearm to past the hand */
 function wing(A, e0, w0, R) { if (!A.wg) return; const d = w0.clone().sub(e0), L = d.length() || 1e-4, h = R.arm[1] * .55; A.wg.position.copy(e0).addScaledVector(d, .55).add(new THREE.Vector3(0, -h * .45, 0)); A.wg.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.multiplyScalar(1 / L)); A.wg.scale.set(L * 1.35, h * .6, Math.max(.01, R.arm[1] * .06)) }
 function place(o, a, b, r0, r1) { tv.subVectors(b, a); const L = tv.length() || 1e-4; o.position.copy(a); tq.setFromUnitVectors(UP, tv.multiplyScalar(1 / L)); o.quaternion.copy(tq); o.scale.set(r0, L, r0);
@@ -249,7 +255,8 @@ export class Animator {
     // pose root at the sim position; body sinks to the riverbed
     /* render-only smoothing of sim lunges: a jump of more than .35 m in one frame is spread over a few frames */
     if (!this.rp || dt < 0 || a.down) this.rp = [a.x, a.y]; else { const ex = a.x - this.rp[0], ez = a.y - this.rp[1], el = Math.hypot(ex, ez); if (el > 6) this.rp = [a.x, a.y]; else if (el > .35) { this.rp[0] += ex * .45; this.rp[1] += ez * .45 } else this.rp = [a.x, a.y] }
-    const RX = this.rp[0], RZ = this.rp[1], dep = depthAt(a.x, a.y); this.root.position.set(RX, -dep, RZ); this.root.rotation.set(0, -(a.down ? a.h + (this.dYaw || 0) * (this.downE || 0) : this.hh), 0);
+    const RX = this.rp[0], RZ = this.rp[1], dep = depthAt(a.x, a.y); this.root.position.set(RX, -dep, RZ); if (!a.down) this.dhS = null; else if (this.dhS == null) { const d = (this.hh ?? a.h) - a.h; this.dhS = Math.atan2(Math.sin(d), Math.cos(d)) }/* v0.55: the drawn heading lags the sim's; the fall starts from the drawn one and eases over, or the body snaps round on the first frame of the fall */
+    this.root.rotation.set(0, -(a.down ? a.h + this.dhS * (this.downT != null ? 1 - ease(Math.min(1, Math.max(0, ((this.simT || 0) - this.downT) / 1.1))) : 1) + (this.dYaw || 0) * (this.downE || 0) : this.hh), 0);
     if (a.down) { if (this.downT == null) this.downT = this.simT || 0; return this.poseDown(a, Math.min(1, Math.max(0, ((this.simT || 0) - this.downT) / 1.6))) } this.downT = null;
     // hip height from leg reach (gives the natural bob) and from the stride
     const c = Math.cos(this.hh), sn = Math.sin(this.hh), toLocal = (p) => { const dx = p[0] - RX, dz = p[1] - RZ; return [dx * c + dz * sn, -dx * sn + dz * c] };
@@ -347,8 +354,8 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
         let k0 = 0, k1 = 1, t = sm(uu); if (st === 'claw') { if (uu < .35) { k0 = 1; k1 = 2; t = sm(uu / .35) } else { k0 = 2; k1 = 0; t = sm((uu - .35) / .65) } }
         const ee = mix3(E, k0, k1, t), dw = mix3(Wd, k0, k1, t); e0 = V(ee.x, ee.y, A.s * ee.z * a0 / .4 + A.s * .05); w0 = e0.clone().add(V(dw.x, dw.y, A.s * dw.z)) }
       /* bones do not stretch: the poses above only choose directions, upper arm and forearm keep their resting length (the reach of a bite made the forearm 70% longer). The claw swipe keeps its own drawn path */
-      else { const fd = w0.clone().sub(e0); e0.setLength(R.arm[0] * .97); w0.copy(e0).add(fd.setLength(R.arm[1] * .84)) }
-      place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R); A.cl.rotation.set(0, 0, -2.2) }
+      A.fold = Math.max(0, (A.fold || 0) - Math.max(0, dt) * 2.5); const eT = e0.clone().normalize(), fT = w0.clone().sub(e0).normalize(); if (A.fold > 0) { const k = A.fold * A.fold * (3 - 2 * A.fold); eT.lerp(V(-.8, -.55, A.s * .25).normalize(), k); fT.lerp(V(.86, .5, A.s * .1).normalize(), k) }
+      poseArm(A, R, eT, fT, Math.max(0, dt) * 14); A.cl.rotation.set(0, 0, -2.2) }
     // legs: hip joint in body space -> two-bone IK to the ankle above the foot
     const pelM = new THREE.Matrix4().compose(j.pelvis.position, new THREE.Quaternion().setFromEuler(j.pelvis.rotation), V(1, 1, 1));
     this._lqs = []; for (let i = 0; i < 2; i++) { let q = loc.find(q => q.f.s === j.legs[i].s);
@@ -368,7 +375,7 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
       if (hp.y < gy) { const L = Math.max(1, Math.hypot(hp.x - n0.x, hp.z - n0.z)), d = Math.min(.7, Math.atan((gy - hp.y) / L) * 1.1); j.neck[0].rotation.z += d * .6; j.neck[1].rotation.z += d * .4; ch = true } }
     /* arms: if a hand would touch the ground (a sagging, dying animal), fold it up against the chest */
     for (const A of j.arms) { if (!A.cl.visible) continue; this.root.updateMatrixWorld(true); const c = A.cl.getWorldPosition(V(0, 0, 0)), el = A.lo.getWorldPosition(V(0, 0, 0)); if (Math.min(c.y + depthAt(c.x, c.z), el.y + depthAt(el.x, el.z)) < .25) {
-      const s0 = V(0, 0, 0), e0 = V(R.arm[0] * .25, -R.arm[0] * .45, A.s * .06), w0 = V(e0.x + R.arm[1] * .6, e0.y + R.arm[1] * .45, A.s * .1); place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R); A.cl.rotation.set(0, 0, -1.2); ch = true/* v0.42: refresh the sculpted fingers after a fold */ } }
+      A.fold = Math.min(1, (A.fold || 0) + .12); poseArm(A, R, V(-.8, -.55, A.s * .25), V(.86, .5, A.s * .1), .16); A.cl.rotation.set(0, 0, -1.2); ch = true/* v0.42: refresh the sculpted fingers after a fold */ } }
     if (ch) this.tailSkin() }
   /* v0.33 tilt: extra body pitch (+ nose up) used by the ground pass; feet stay planted */
   tilt(dp) { if (!this._lq || !dp) return; const j = this.j; j.pelvis.rotation.z += dp;
@@ -470,7 +477,7 @@ this.pst = st; if (st !== 'wind' && st !== 'bite') this.wd = 0;
       /* v0.39b (ep14: dead T. rex had no visible tail): once the body rolls, the tail chain rolls with it and points into the ground; lay each segment back out
          along the ground behind the hips (heading kept, sloping down to rest at tail height) */
       this.layTail(e);
-      for (const A of j.arms) { const s0 = V(0, 0, 0), e0 = V(R.arm[0] * .5, -R.arm[0] * .75, A.s * .25 * (R.q ?? 1)), w0 = V(e0.x + R.arm[1] * .75, e0.y - R.arm[1] * .3, A.s * .3 * (R.q ?? 1)); place(A.up, s0, e0, Math.min(.14 * R.arm[0] / .5, R.trunk.w * .3), Math.min(.1 * R.arm[0] / .5, R.trunk.w * .22)); place(A.lo, e0, w0, .1 * (R.q ?? 1), .07 * (R.q ?? 1)); A.cl.position.copy(w0); wing(A, e0, w0, R) }
+      for (const A of j.arms) { poseArm(A, R, V(.5, -.75, A.s * .25), V(.75, -.3, A.s * .05), .08) }
     } else {
     const e1 = ease(Math.min(1, k / .55)), e2 = ease(Math.max(0, (k - .3) / .7)); j.body.position.set(0, 0, 0); j.pelvis.position.set(R.hipX, R.hipH * (1 - .45 * e1 - .25 * e2), 0); j.pelvis.rotation.set(1.35 * e2 * (this.rollS || 1), 0, .05 + .12 * e1 * (1 - e2));
     j.neck.forEach(g => g.rotation.set(0, -.15 * e2, -.1 - .25 * e1 * (1 - e2))); j.head.rotation.set(0, 0, -.1 - .2 * e1 * (1 - e2)); j.jaw.rotation.z = -.25 - .3 * (1 - e2) * e1; j.tail.forEach((g, i) => g.rotation.set(0, .05 * e2, i ? 0 : -.1 + .08 * e1 * (1 - e2))) }
@@ -628,7 +635,8 @@ export class QAnimator extends Animator {
         const n0 = this.neutralQ(a, f.L, 0), l = f.fr ? R.fl : R.hl, far = Math.hypot(n0[0] - f.p[0], n0[1] - f.p[1]) > (l[0] + l[1]) * (R.farK ?? .35);/* v0.35: a foot near the end of its reach steps now, even out of sequence */
         if (d > stepLen * 2.6) f.p = want.slice(); else if ((d > stepLen * .55 || idle || d > stepLen * 1.5 || far) && (!busy || d > stepLen * 1.6 || far)) { f.sw = 0; f.from = f.p.slice(); f.to = want } } }
     if (!this.rp || dt < 0 || a.down) this.rp = [a.x, a.y]; else { const ex = a.x - this.rp[0], ez = a.y - this.rp[1], el = Math.hypot(ex, ez); if (el > 6) this.rp = [a.x, a.y]; else if (el > .3) { this.rp[0] += ex * .45; this.rp[1] += ez * .45 } else this.rp = [a.x, a.y] }
-    const RX = this.rp[0], RZ = this.rp[1], dep = depthAt(a.x, a.y); this.root.position.set(RX, -dep, RZ); this.root.rotation.set(0, -(a.down ? a.h + (this.dYaw || 0) * (this.downE || 0) : this.hh), 0);
+    const RX = this.rp[0], RZ = this.rp[1], dep = depthAt(a.x, a.y); this.root.position.set(RX, -dep, RZ); if (!a.down) this.dhS = null; else if (this.dhS == null) { const d = (this.hh ?? a.h) - a.h; this.dhS = Math.atan2(Math.sin(d), Math.cos(d)) }/* v0.55: the drawn heading lags the sim's; the fall starts from the drawn one and eases over, or the body snaps round on the first frame of the fall */
+    this.root.rotation.set(0, -(a.down ? a.h + this.dhS * (this.downT != null ? 1 - ease(Math.min(1, Math.max(0, ((this.simT || 0) - this.downT) / 1.1))) : 1) + (this.dYaw || 0) * (this.downE || 0) : this.hh), 0);
     if (a.down) { if (this.downT == null) this.downT = this.simT || 0; return this.poseDown(a, Math.min(1, Math.max(0, ((this.simT || 0) - this.downT) / 1.6))) } this.downT = null;
     const c = Math.cos(this.hh), sn = Math.sin(this.hh), toLocal = p => { const dx = p[0] - RX, dz = p[1] - RZ; return [dx * c + dz * sn, -dx * sn + dz * c] };
     const loc = this.feet.map(f => { const l = toLocal(f.p), lift = f.sw >= 0 ? R.stepH * Math.sin(Math.PI * Math.min(1, f.sw)) : 0; return { f, L: f.L, x: l[0], z: l[1], gy: dep - depthAt(f.p[0], f.p[1]), y: lift + (dep - depthAt(f.p[0], f.p[1])) } });
